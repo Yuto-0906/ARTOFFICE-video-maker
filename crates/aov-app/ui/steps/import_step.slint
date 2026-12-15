@@ -1,0 +1,538 @@
+import { Theme, ClipRowData } from "../theme.slint";
+import { AppButton } from "../components.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component InlineTextField inherits Rectangle {
+    in-out property <string> text: "";
+    in property <string> placeholder: "";
+    in property <bool> read-only: false;
+
+    callback edited(string);
+    callback committed(string);
+
+    height: 34px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.read-only ? Theme.border : (input.has-focus ? Theme.accent : Theme.border-strong);
+    background: root.read-only ? Theme.surface-2 : Theme.surface;
+
+    input := TextInput {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.text;
+        read-only: root.read-only;
+        single-line: true;
+        font-size: 14px;
+        font-weight: 500;
+        color: root.read-only ? Theme.muted : Theme.text;
+        vertical-alignment: center;
+        selection-background-color: Theme.accent-soft;
+
+        edited => {
+            root.edited(self.text);
+        }
+
+        accepted => {
+            root.committed(self.text);
+            self.clear-focus();
+        }
+    }
+
+    if root.text == "" && root.placeholder != "" : Text {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 14px;
+        vertical-alignment: center;
+        opacity: 0.7;
+    }
+}
+
+export component ImportStep inherits Rectangle {
+    in-out property <string> event-name: "";
+    in property <[ClipRowData]> clips: [];
+    in property <int> band-count: 0;
+    in property <bool> has-missing: false;
+    in property <bool> busy: false;
+    in property <bool> compact: false;
+
+    private property <int> dragging-group: -1;
+    private property <int> drag-over-group: -1;
+
+    callback event-name-edited(string);
+    callback event-name-committed(string);
+    callback choose-files();
+    callback choose-folder();
+    callback relink-missing();
+    callback move-group(int, int);
+    callback move-group-delta(int, int);
+    callback toggle-join(string);
+    callback band-name-edited(string, string);
+    callback band-name-committed(string, string);
+    callback go-trim-clip(string);
+    callback remove-clip(string);
+    callback go-next();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 14px;
+
+        // page-head
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: "イベント名";
+                    font-size: 13.5px;
+                    font-weight: 500;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+
+                InlineTextField {
+                    width: root.compact ? 220px : 320px;
+                    text <=> root.event-name;
+                    placeholder: "例：2026 秋ライブ";
+                    edited(val) => { root.event-name-edited(val); }
+                    committed(val) => { root.event-name-committed(val); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                AppButton {
+                    label: "ファイルを追加";
+                    variant: "secondary";
+                    has-icon: true;
+                    icon: @image-url("../assets/icons/file-plus.svg");
+                    enabled: !root.busy;
+                    clicked => { root.choose-files(); }
+                }
+
+                AppButton {
+                    label: "フォルダーから追加";
+                    variant: "primary";
+                    has-icon: true;
+                    icon: @image-url("../assets/icons/folder-plus.svg");
+                    enabled: !root.busy;
+                    clicked => { root.choose-folder(); }
+                }
+            }
+        }
+
+        // 空状態のドロップゾーン
+        if root.clips.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            min-height: 360px;
+            border-radius: Theme.panel-radius;
+            border-width: 1.5px;
+            border-color: Theme.border-strong;
+            background: Theme.surface;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../assets/icons/folder-plus.svg");
+                        width: 36px;
+                        height: 36px;
+                        colorize: Theme.muted;
+                    }
+                }
+
+                Text {
+                    text: "ライブの動画をここにドロップ";
+                    font-size: 17px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+
+                    AppButton {
+                        label: "ファイルを選ぶ";
+                        variant: "secondary";
+                        enabled: !root.busy;
+                        clicked => { root.choose-files(); }
+                    }
+
+                    AppButton {
+                        label: "フォルダーを選ぶ";
+                        variant: "primary";
+                        enabled: !root.busy;
+                        clicked => { root.choose-folder(); }
+                    }
+                }
+            }
+        }
+
+        // 動画一覧
+        if root.clips.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            background: Theme.surface;
+            border-radius: Theme.panel-radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            VerticalLayout {
+                // list-head
+                Rectangle {
+                    height: 44px;
+                    background: Theme.surface-2;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 12px;
+
+                        Text {
+                            text: root.band-count + "バンド・" + root.clips.length + "本";
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "左端をドラッグして並べ替え";
+                            font-size: 12.5px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+
+                        if root.has-missing : AppButton {
+                            label: "見つからない動画を探す…";
+                            variant: "secondary";
+                            size: "small";
+                            enabled: !root.busy;
+                            clicked => { root.relink-missing(); }
+                        }
+                    }
+
+                    Rectangle {
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        alignment: start;
+
+                        for row[idx] in root.clips : Rectangle {
+                            property <bool> has-problem: row.problem != "";
+                            property <bool> is-dragging-this: root.dragging-group >= 0 && root.dragging-group == row.group-index;
+
+                            min-height: self.has-problem ? 86px : 66px;
+                            background: self.is-dragging-this ? Theme.accent-soft
+                                : row.joined ? Theme.surface-2
+                                : Theme.surface;
+
+                            // ドロップガイド線
+                            if root.dragging-group >= 0 && !row.joined && root.drag-over-group == row.group-index && root.drag-over-group != root.dragging-group : Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: 2px;
+                                background: Theme.accent;
+                            }
+
+                            // 上ボーダー
+                            Rectangle {
+                                x: row.joined ? 44px : 0px;
+                                y: 0px;
+                                width: parent.width - (row.joined ? 44px : 0px);
+                                height: 1px;
+                                background: Theme.border;
+                                opacity: idx == 0 ? 0.0 : (row.joined ? 0.45 : 1.0);
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                padding-top: 8px;
+                                padding-bottom: 8px;
+                                spacing: 10px;
+
+                                // ドラッグハンドル
+                                Rectangle {
+                                    width: 24px;
+                                    height: 48px;
+
+                                    if !row.joined : Rectangle {
+                                        width: parent.width;
+                                        height: parent.height;
+
+                                        Image {
+                                            source: @image-url("../assets/icons/grip.svg");
+                                            width: 16px;
+                                            height: 16px;
+                                            colorize: drag-touch.has-hover ? Theme.text : Theme.muted;
+                                            x: 4px;
+                                            y: 16px;
+                                        }
+
+                                        drag-touch := TouchArea {
+                                            mouse-cursor: root.dragging-group == row.group-index ? grabbing : grab;
+
+                                            pointer-event(event) => {
+                                                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                                    root.dragging-group = row.group-index;
+                                                    root.drag-over-group = row.group-index;
+                                                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                                    if (root.dragging-group >= 0 && root.drag-over-group >= 0 && root.dragging-group != root.drag-over-group) {
+                                                        root.move-group(root.dragging-group, root.drag-over-group);
+                                                    }
+                                                    root.dragging-group = -1;
+                                                    root.drag-over-group = -1;
+                                                }
+                                            }
+
+                                            moved => {
+                                                if (root.dragging-group >= 0) {
+                                                    let delta-rows = round((self.mouse-y - 24px) / 66px);
+                                                    let target = clamp(row.group-index + delta-rows, 0, max(0, root.band-count - 1));
+                                                    root.drag-over-group = target;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 順番 / リンクアイコン
+                                Rectangle {
+                                    width: 28px;
+                                    height: 48px;
+
+                                    if row.joined : Image {
+                                        source: @image-url("../assets/icons/link.svg");
+                                        width: 14px;
+                                        height: 14px;
+                                        colorize: Theme.muted;
+                                        x: 7px;
+                                        y: 17px;
+                                    }
+
+                                    if !row.joined : Text {
+                                        text: (row.group-index + 1);
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        color: row.duplicate-order ? Theme.warn : Theme.muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // 中央：バンド名・情報・問題
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 4px;
+
+                                    if row.joined : Text {
+                                        height: 30px;
+                                        text: row.band-name + " の続き（" + (row.part-index + 1) + "本目）";
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    if !row.joined : InlineTextField {
+                                        text: row.band-name;
+                                        placeholder: "バンド名";
+                                        edited(val) => { root.band-name-edited(row.id, val); }
+                                        committed(val) => { root.band-name-committed(row.id, val); }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 10px;
+
+                                        Text {
+                                            text: row.source-file-name;
+                                            font-size: 12px;
+                                            color: Theme.muted;
+                                            overflow: elide;
+                                        }
+                                        Text { text: row.duration-text; font-size: 12px; color: Theme.muted; }
+                                        if row.dimensions-text != "" : Text { text: row.dimensions-text; font-size: 12px; color: Theme.muted; }
+                                        if row.fps-text != "" : Text { text: row.fps-text; font-size: 12px; color: Theme.muted; }
+                                        if row.trimmed : Rectangle {
+                                            height: 18px;
+                                            width: tag-txt.preferred-width + 10px;
+                                            border-radius: 4px;
+                                            background: Theme.accent-soft;
+
+                                            tag-txt := Text {
+                                                text: "カット後 " + row.kept-text;
+                                                font-size: 11px;
+                                                font-weight: 600;
+                                                color: Theme.accent;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    if row.problem != "" : Text {
+                                        text: row.problem;
+                                        font-size: 12px;
+                                        color: Theme.danger;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                // 「前の動画の続き」チェックボックス
+                                Rectangle {
+                                    width: 120px;
+                                    height: 48px;
+
+                                    if idx > 0 : Rectangle {
+                                        height: 28px;
+                                        y: 10px;
+                                        border-radius: 6px;
+                                        background: join-area.has-hover ? Theme.surface-3 : transparent;
+
+                                        HorizontalLayout {
+                                            padding-left: 6px;
+                                            padding-right: 6px;
+                                            spacing: 6px;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 15px;
+                                                    height: 15px;
+                                                    border-radius: 3px;
+                                                    border-width: 1.5px;
+                                                    border-color: row.joined ? Theme.accent : Theme.border-strong;
+                                                    background: row.joined ? Theme.accent : Theme.surface;
+
+                                                    if row.joined : Image {
+                                                        source: @image-url("../assets/icons/check.svg");
+                                                        width: 11px;
+                                                        height: 11px;
+                                                        colorize: Theme.on-accent;
+                                                        x: 2px;
+                                                        y: 2px;
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                text: "前の動画の続き";
+                                                font-size: 12.5px;
+                                                color: Theme.text;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        join-area := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.toggle-join(row.id); }
+                                        }
+                                    }
+                                }
+
+                                // 操作ボタン群
+                                HorizontalLayout {
+                                    width: 136px;
+                                    spacing: 2px;
+                                    alignment: end;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        AppButton {
+                                            variant: "icon";
+                                            has-icon: true;
+                                            icon: @image-url("../assets/icons/scissors.svg");
+                                            icon-size: 16px;
+                                            clicked => { root.go-trim-clip(row.id); }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        AppButton {
+                                            variant: "icon";
+                                            has-icon: true;
+                                            icon: @image-url("../assets/icons/arrow-up.svg");
+                                            icon-size: 16px;
+                                            enabled: row.can-move-up;
+                                            clicked => { root.move-group-delta(row.group-index, -1); }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        AppButton {
+                                            variant: "icon";
+                                            has-icon: true;
+                                            icon: @image-url("../assets/icons/arrow-down.svg");
+                                            icon-size: 16px;
+                                            enabled: row.can-move-down;
+                                            clicked => { root.move-group-delta(row.group-index, 1); }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        AppButton {
+                                            variant: "danger-hover";
+                                            size: "small";
+                                            has-icon: true;
+                                            icon: @image-url("../assets/icons/close.svg");
+                                            icon-size: 16px;
+                                            clicked => { root.remove-clip(row.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // page-foot
+        HorizontalLayout {
+            alignment: end;
+
+            AppButton {
+                label: "カットへ";
+                variant: "primary";
+                has-icon: true;
+                icon: @image-url("../assets/icons/chevron-right.svg");
+                icon-after: true;
+                icon-size: 16px;
+                enabled: root.clips.length > 0;
+                clicked => { root.go-next(); }
+            }
+        }
+    }
+}

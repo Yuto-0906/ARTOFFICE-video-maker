@@ -1,0 +1,27 @@
+[package]
+name = "aov-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "ARTOFFICE広報動画作成ソフトのコア処理エンジン"
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+exif = { package = "kamadak-exif", version = "0.6" }
+fast_image_resize = { version = "5", features = ["image"] }
+fontdue = "0.9"
+fs2 = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp", "gif"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"

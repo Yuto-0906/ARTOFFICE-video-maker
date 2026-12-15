@@ -1,6 +1,8 @@
 name: macOS build
 
 on:
+  workflow_dispatch:
+  pull_request:
   workflow_call:
     inputs:
       sign:
@@ -45,53 +47,61 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
       AOV_REQUIRE_TOOLS: "1"
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache Cargo registry & build
+        uses: actions/cache@v4
         with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
-          cache-on-failure: true
-      - uses: actions/cache/restore@v6.1.0
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ matrix.target }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock') }}
+          restore-keys: |
+            macos-${{ matrix.target }}-
+
+      - name: Restore static macOS tools cache
+        uses: actions/cache/restore@v4
         id: runtime-cache
         with:
           path: |
             .tool-cache/macos-sources
             .tool-cache/macos-runtime
           key: macos15-runtime-${{ matrix.arch }}-${{ hashFiles('tools.macos.lock.json', 'tools.lock.json', 'scripts/build-macos-tools.py') }}
+
       - name: Install build dependencies
-        run: |
-          npm ci
-          python -m pip install fonttools==4.63.0 meson==1.9.1 ninja==1.13.0
+        run: python -m pip install fonttools==4.63.0 meson==1.9.1 ninja==1.13.0
+
       - name: Build pinned static runtime tools
         run: python scripts/build-macos-tools.py --arch ${{ matrix.arch }}
+
       - name: Cache verified static tools
         if: steps.runtime-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v4
         with:
           path: |
             .tool-cache/macos-sources
             .tool-cache/macos-runtime
           key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
-      - name: Check frontend and Rust
+
+      - name: Check Python & Rust workspace
         run: |
-          python -m unittest discover -s scripts -p 'test_*.py'
-          npm run build
-          npm test -- --run
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-          cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
-          cargo test --locked --manifest-path src-tauri/Cargo.toml ffmpeg_output_resolution_contract_test -- --ignored --nocapture
+          python -m unittest discover -s scripts -p "test_*.py" -v
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          cargo test -p aov-core ffmpeg_output_resolution_contract_test -- --ignored --nocapture
+
       - name: Import Developer ID certificate
         if: inputs.sign
         env:
@@ -102,6 +112,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: python scripts/macos-signing.py prepare
+
       - name: Package and verify signed DMG
         if: inputs.sign
         env:
@@ -110,16 +121,20 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: python scripts/package-macos.py --target ${{ matrix.target }} --signed
+
       - name: Package and verify CI DMG
         if: ${{ !inputs.sign }}
         run: python scripts/package-macos.py --target ${{ matrix.target }}
+
       - name: Package corresponding source
         if: matrix.arch == 'arm64'
         run: python scripts/build-macos-tools.py --sources-only
+
       - name: Remove temporary signing material
         if: always() && inputs.sign
         run: python scripts/macos-signing.py cleanup
-      - uses: actions/upload-artifact@v7.0.1
+
+      - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.label }}-${{ inputs.sign && 'signed' || 'ci-unsigned' }}
           path: |

@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import plistlib
 import unittest
 from unittest.mock import patch
 
@@ -36,6 +37,18 @@ class AppleTicketTests(unittest.TestCase):
             package.apple_ticket_check(["xcrun", "stapler", "validate", "app"])
         self.assertEqual(checked.call_count, 4)
         self.assertEqual(sleep.call_count, 3)
+
+
+class BundleManifestTests(unittest.TestCase):
+    def test_info_plist_contains_aovproj_association_and_executable(self):
+        raw = package.make_info_plist("0.5.0")
+        parsed = plistlib.loads(raw)
+        self.assertEqual(parsed["CFBundleExecutable"], "artoffice-video-maker")
+        self.assertEqual(parsed["CFBundleShortVersionString"], "0.5.0")
+        self.assertEqual(parsed["LSMinimumSystemVersion"], "15.0")
+        doc_types = parsed["CFBundleDocumentTypes"]
+        self.assertEqual(len(doc_types), 1)
+        self.assertIn("aovproj", doc_types[0]["CFBundleTypeExtensions"])
 
 
 if __name__ == "__main__":

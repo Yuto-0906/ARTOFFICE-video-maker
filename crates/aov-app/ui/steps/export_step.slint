@@ -1,0 +1,627 @@
+import { Theme, IssueItem } from "../theme.slint";
+import { AppButton } from "../components.slint";
+import { ScrollView, ComboBox } from "std-widgets.slint";
+
+component ResolutionCard inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: 48px;
+    border-radius: 6px;
+    background: root.active ? Theme.surface : (card-touch.has-hover && root.enabled ? Theme.surface-3 : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.border-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        padding-left: 8px;
+        padding-right: 8px;
+
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            color: root.active ? Theme.text : Theme.muted;
+            horizontal-alignment: center;
+        }
+
+        if root.detail != "" : Text {
+            text: root.detail;
+            font-size: 11px;
+            color: Theme.muted;
+            horizontal-alignment: center;
+        }
+    }
+
+    card-touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component ExportStep inherits Rectangle {
+    in-out property <string> file-name: "";
+    in property <string> output-dir-display: "";
+    in property <string> resolution: "source"; // source | 1080p | 1440p
+    in property <string> source-res-detail: "";
+    in property <[string]> fps-options: ["元の動画と同じ", "23.976fps", "24fps", "25fps", "29.97fps", "30fps", "50fps", "59.94fps", "60fps"];
+    in-out property <int> fps-index: 7;
+
+    in property <string> summary-duration: "0:00";
+    in property <string> summary-bands: "0組";
+    in property <string> summary-size: "約0 MB";
+
+    in property <[IssueItem]> issues: [];
+    in property <bool> can-export: false;
+
+    in property <bool> rendering: false;
+    in property <bool> paused: false;
+    in property <bool> pause-disabled: false;
+    in property <float> progress: 0.0;
+    in property <string> progress-message: "";
+    in property <string> progress-detail: "";
+
+    in property <bool> done: false;
+    in property <string> done-path: "";
+
+    in property <bool> has-chapters: false;
+    in property <string> chapters-text: "";
+    in property <[string]> chapter-warnings: [];
+    in property <bool> compact: false;
+
+    callback file-name-edited(string);
+    callback file-name-committed(string);
+    callback choose-output-dir();
+    callback resolution-changed(string);
+    callback fps-selected(int);
+    callback start-export();
+    callback toggle-pause-export();
+    callback cancel-export();
+    callback reveal-output();
+    callback go-import();
+    callback copy-chapters();
+
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 16px;
+
+        // 左カラム
+        ScrollView {
+            horizontal-stretch: 1;
+
+            VerticalLayout {
+                alignment: start;
+                spacing: 14px;
+
+                // フォームカード
+                Rectangle {
+                    background: Theme.surface;
+                    border-radius: Theme.panel-radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 14px;
+
+                        // ファイル名
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            Text {
+                                width: 112px;
+                                text: "ファイル名";
+                                font-size: 13.5px;
+                                font-weight: 500;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 6px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 34px;
+                                    border-radius: Theme.radius;
+                                    border-width: 1px;
+                                    border-color: fn-input.has-focus ? Theme.accent : Theme.border-strong;
+                                    background: root.rendering ? Theme.surface-2 : Theme.surface;
+
+                                    fn-input := TextInput {
+                                        x: 10px;
+                                        y: 0px;
+                                        width: parent.width - 20px;
+                                        height: parent.height;
+                                        text <=> root.file-name;
+                                        read-only: root.rendering;
+                                        single-line: true;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                        selection-background-color: Theme.accent-soft;
+
+                                        edited => { root.file-name-edited(self.text); }
+                                        accepted => {
+                                            root.file-name-committed(self.text);
+                                            self.clear-focus();
+                                        }
+                                    }
+
+                                    if root.file-name == "" : Text {
+                                        x: 10px;
+                                        y: 0px;
+                                        width: parent.width - 20px;
+                                        height: parent.height;
+                                        text: "イベント名";
+                                        font-size: 14px;
+                                        color: Theme.muted;
+                                        opacity: 0.7;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Text {
+                                    text: ".mp4";
+                                    font-size: 13.5px;
+                                    color: Theme.muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // 保存先
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            Text {
+                                width: 112px;
+                                text: "保存先";
+                                font-size: 13.5px;
+                                font-weight: 500;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 34px;
+                                    border-radius: Theme.radius;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    background: Theme.surface-2;
+
+                                    Text {
+                                        x: 10px;
+                                        y: 0px;
+                                        width: parent.width - 20px;
+                                        height: parent.height;
+                                        text: root.output-dir-display != "" ? root.output-dir-display : "未選択";
+                                        font-size: 13px;
+                                        color: root.output-dir-display != "" ? Theme.text : Theme.muted;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                AppButton {
+                                    label: "変更…";
+                                    variant: "secondary";
+                                    enabled: !root.rendering;
+                                    clicked => { root.choose-output-dir(); }
+                                }
+                            }
+                        }
+
+                        // 画質
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            Text {
+                                width: 112px;
+                                text: "画質";
+                                font-size: 13.5px;
+                                font-weight: 500;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: Theme.surface-2;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                height: 54px;
+
+                                HorizontalLayout {
+                                    padding: 3px;
+                                    spacing: 3px;
+
+                                    ResolutionCard {
+                                        label: "元の動画と同じ";
+                                        detail: root.source-res-detail;
+                                        active: root.resolution == "source";
+                                        enabled: !root.rendering;
+                                        clicked => { root.resolution-changed("source"); }
+                                    }
+                                    ResolutionCard {
+                                        label: "1080p";
+                                        detail: "1920×1080";
+                                        active: root.resolution == "1080p";
+                                        enabled: !root.rendering;
+                                        clicked => { root.resolution-changed("1080p"); }
+                                    }
+                                    ResolutionCard {
+                                        label: "1440p";
+                                        detail: "2560×1440";
+                                        active: root.resolution == "1440p";
+                                        enabled: !root.rendering;
+                                        clicked => { root.resolution-changed("1440p"); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // フレームレート
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            Text {
+                                width: 112px;
+                                text: "フレームレート";
+                                font-size: 13.5px;
+                                font-weight: 500;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                height: 34px;
+                                model: root.fps-options;
+                                current-index <=> root.fps-index;
+                                enabled: !root.rendering;
+                                selected => { root.fps-selected(self.current-index); }
+                            }
+                        }
+                    }
+                }
+
+                // サマリー
+                Rectangle {
+                    height: 64px;
+                    background: Theme.surface;
+                    border-radius: Theme.panel-radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        spacing: 24px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: "長さ"; font-size: 11.5px; color: Theme.muted; }
+                            Text { text: root.summary-duration; font-size: 16px; font-weight: 600; color: Theme.text; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: "バンド"; font-size: 11.5px; color: Theme.muted; }
+                            Text { text: root.summary-bands; font-size: 16px; font-weight: 600; color: Theme.text; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: "容量の目安"; font-size: 11.5px; color: Theme.muted; }
+                            Text { text: root.summary-size; font-size: 16px; font-weight: 600; color: Theme.text; }
+                        }
+                    }
+                }
+
+                // 問題リスト
+                if !root.rendering && root.issues.length > 0 : Rectangle {
+                    background: Theme.danger-soft;
+                    border-radius: Theme.panel-radius;
+                    border-width: 1px;
+                    border-color: Theme.danger;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("../assets/icons/alert.svg");
+                                    width: 16px;
+                                    height: 16px;
+                                    colorize: Theme.danger;
+                                }
+                            }
+                            Text {
+                                text: "書き出す前に直してください";
+                                font-size: 13.5px;
+                                font-weight: 600;
+                                color: Theme.danger;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        for issue in root.issues : HorizontalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: "• " + issue.text;
+                                font-size: 13px;
+                                color: Theme.danger;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            if issue.is-import-step : AppButton {
+                                label: "動画の画面へ";
+                                variant: "link";
+                                size: "small";
+                                clicked => { root.go-import(); }
+                            }
+                        }
+                    }
+                }
+
+                // 進捗パネル
+                if root.rendering : Rectangle {
+                    background: Theme.surface;
+                    border-radius: Theme.panel-radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 10px;
+
+                            Text {
+                                text: root.progress-message != "" ? root.progress-message : "書き出し中…";
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: root.paused ? Theme.warn : Theme.text;
+                            }
+
+                            Text {
+                                text: round(clamp(root.progress, 0.0, 1.0) * 100) + "%";
+                                font-size: 13.5px;
+                                font-weight: 600;
+                                color: Theme.text;
+                            }
+                        }
+
+                        Rectangle {
+                            height: 8px;
+                            border-radius: 4px;
+                            background: Theme.surface-3;
+                            clip: true;
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width * clamp(root.progress, 0.0, 1.0);
+                                height: parent.height;
+                                border-radius: 4px;
+                                background: root.paused ? Theme.warn : Theme.accent;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 8px;
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.progress-detail;
+                                font-size: 12.5px;
+                                color: Theme.muted;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                AppButton {
+                                    label: root.paused ? "再開" : "一時停止";
+                                    variant: "secondary";
+                                    size: "small";
+                                    enabled: !root.pause-disabled;
+                                    clicked => { root.toggle-pause-export(); }
+                                }
+
+                                AppButton {
+                                    label: "中止";
+                                    variant: "secondary";
+                                    size: "small";
+                                    clicked => { root.cancel-export(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 完了パネル
+                if !root.rendering && root.done : Rectangle {
+                    background: Theme.surface;
+                    border-radius: Theme.panel-radius;
+                    border-width: 1px;
+                    border-color: Theme.ok;
+
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("../assets/icons/check.svg");
+                                width: 20px;
+                                height: 20px;
+                                colorize: Theme.ok;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+
+                            Text {
+                                text: "書き出しました";
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: Theme.ok;
+                            }
+
+                            Text {
+                                text: root.done-path;
+                                font-size: 12.5px;
+                                color: Theme.muted;
+                                overflow: elide;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                label: "フォルダーで表示";
+                                variant: "secondary";
+                                has-icon: true;
+                                icon: @image-url("../assets/icons/folder-open.svg");
+                                icon-size: 15px;
+                                clicked => { root.reveal-output(); }
+                            }
+                        }
+                    }
+                }
+
+                // 書き出しボタン
+                HorizontalLayout {
+                    alignment: start;
+
+                    AppButton {
+                        label: root.rendering ? "書き出し中…" : "書き出す";
+                        variant: "primary";
+                        size: "large";
+                        has-icon: true;
+                        icon: @image-url("../assets/icons/export.svg");
+                        icon-size: 17px;
+                        enabled: root.can-export && !root.rendering;
+                        clicked => { root.start-export(); }
+                    }
+                }
+            }
+        }
+
+        // 右カラム：YouTube用チャプター
+        Rectangle {
+            width: root.compact ? 250px : 310px;
+            background: Theme.surface;
+            border-radius: Theme.panel-radius;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    Text {
+                        text: "YouTube用チャプター";
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+
+                    AppButton {
+                        label: "コピー";
+                        variant: "secondary";
+                        size: "small";
+                        has-icon: true;
+                        icon: @image-url("../assets/icons/copy.svg");
+                        icon-size: 15px;
+                        enabled: root.has-chapters;
+                        clicked => { root.copy-chapters(); }
+                    }
+                }
+
+                if !root.has-chapters : Text {
+                    vertical-stretch: 1;
+                    text: "動画を追加すると表示されます";
+                    font-size: 13px;
+                    color: Theme.muted;
+                }
+
+                if root.has-chapters : ScrollView {
+                    vertical-stretch: 1;
+
+                    TextInput {
+                        text: root.chapters-text;
+                        read-only: true;
+                        single-line: false;
+                        wrap: word-wrap;
+                        font-size: 12.5px;
+                        color: Theme.text;
+                    }
+                }
+
+                if root.chapter-warnings.length > 0 : Rectangle {
+                    background: Theme.warn-soft;
+                    border-radius: Theme.radius;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 4px;
+
+                        for warn in root.chapter-warnings : Text {
+                            text: warn;
+                            font-size: 12px;
+                            color: Theme.warn;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
