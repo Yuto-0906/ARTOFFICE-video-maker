@@ -26,7 +26,7 @@ $env:AOV_ACCEPTANCE_OUTPUT_DIR = $resolvedOutput
 
 Push-Location $repoRoot
 try {
-    & cargo test --manifest-path "src-tauri\Cargo.toml" "render::tests::real_media_acceptance_test" -- --ignored --nocapture
+    & cargo test -p aov-core "render::tests::real_media_acceptance_test" -- --ignored --nocapture
     if ($LASTEXITCODE -ne 0) {
         throw "Real-media acceptance test failed."
     }

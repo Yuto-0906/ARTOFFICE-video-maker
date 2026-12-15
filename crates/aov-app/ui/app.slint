@@ -1,0 +1,1011 @@
+import { Theme, ClipRowData, TrimListItem, TimelineTick, IssueItem, ToastItem } from "theme.slint";
+import { AppButton } from "components.slint";
+import { ImportStep } from "steps/import_step.slint";
+import { TrimStep } from "steps/trim_step.slint";
+import { ThumbnailStep } from "steps/thumbnail_step.slint";
+import { ExportStep } from "steps/export_step.slint";
+
+component StepTab inherits Rectangle {
+    in property <string> num;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <int> badge-count: 0;
+    callback clicked();
+
+    height: 32px;
+    min-width: row.preferred-width + 20px;
+    border-radius: 6px;
+    background: root.active ? Theme.surface : (tab-touch.has-hover && root.enabled ? Theme.surface-3 : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.border;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.active ? Theme.accent : Theme.surface-3;
+
+                Text {
+                    text: root.num;
+                    font-size: 11px;
+                    font-weight: 700;
+                    color: root.active ? Theme.on-accent : Theme.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            color: root.active ? Theme.text : Theme.muted;
+            vertical-alignment: center;
+        }
+
+        if root.badge-count > 0 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                min-width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                background: Theme.danger;
+
+                HorizontalLayout {
+                    padding-left: 5px;
+                    padding-right: 5px;
+                    Text {
+                        text: root.badge-count;
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: #ffffff;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    tab-touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: root.window-title;
+    preferred-width: 1220px;
+    preferred-height: 780px;
+    min-width: 820px;
+    min-height: 580px;
+    icon: @image-url("assets/logo.png");
+    background: Theme.bg;
+
+    private property <bool> compact: root.width <= 1120px;
+
+    // ウィンドウ・共通状態
+    in property <string> window-title: "ARTOFFICE広報動画作成ソフト";
+    in property <string> project-title: "新しいプロジェクト";
+    in property <string> save-status-label: "";
+    in property <int> save-status-kind: 0; // 0: ok, 1: dirty/pending, 2: error
+    in-out property <int> active-step: 0; // 0..3
+    in property <bool> can-undo: false;
+    in property <bool> can-redo: false;
+    in property <bool> app-busy: false;
+    in property <string> save-as-label: "名前を付けて保存";
+
+    in property <int> import-issue-count: 0;
+    in property <bool> tool-missing: false;
+    in property <string> error-banner: "";
+    in property <bool> drag-dropping: false;
+    in property <string> busy-text: "";
+    in property <[ToastItem]> toasts: [];
+
+    // 確認モーダル
+    in property <bool> confirm-modal-open: false;
+    in property <string> confirm-title: "";
+    in property <string> confirm-message: "";
+    in property <string> confirm-ok-label: "";
+    in property <bool> confirm-danger: true;
+
+    // 終了確認モーダル
+    in property <bool> close-modal-open: false;
+    in property <bool> close-modal-rendering: false;
+
+    // 1. 動画ステップ
+    in-out property <string> event-name: "";
+    in property <[ClipRowData]> clips: [];
+    in property <int> band-count: 0;
+    in property <bool> import-has-missing: false;
+
+    // 2. カットステップ
+    in property <[TrimListItem]> trim-items: [];
+    in property <string> trim-selected-clip-id: "";
+    in property <string> trim-selected-band-name: "";
+    in property <bool> trim-selected-joined: false;
+    in property <int> trim-selected-index: 0;
+    in property <bool> trim-has-selected: false;
+    in property <image> trim-frame-image;
+    in property <bool> trim-has-frame: false;
+    in property <bool> trim-stage-loading: false;
+    in property <string> trim-stage-error: "";
+    in property <bool> trim-playing: false;
+    in property <float> trim-title-overlay-opacity: 0.0;
+    in property <float> trim-duration-seconds: 0.0;
+    in property <float> trim-current-seconds: 0.0;
+    in property <float> trim-in-seconds: 0.0;
+    in property <float> trim-out-seconds: 0.0;
+    in property <string> trim-current-time-text: "0:00:00.000";
+    in property <string> trim-duration-text: "0:00";
+    in property <string> trim-kept-text: "0:00";
+    in-out property <string> trim-in-text: "0:00:00.000";
+    in property <string> trim-in-external-text: "0:00:00.000";
+    in property <bool> trim-in-invalid: false;
+    in-out property <string> trim-out-text: "0:00:00.000";
+    in property <string> trim-out-external-text: "0:00:00.000";
+    in property <bool> trim-out-invalid: false;
+    in property <[TimelineTick]> trim-ticks: [];
+    in property <string> trim-drag-bubble-text: "";
+    in-out property <float> trim-volume: 1.0;
+    in-out property <bool> trim-muted: false;
+    in-out property <bool> trim-fullscreen: false;
+    in-out property <bool> trim-time-editing: false;
+
+    // 3. サムネイルステップ
+    in property <bool> thumb-has-image: false;
+    in property <image> thumb-source-image;
+    in property <float> thumb-image-width: 1920.0;
+    in property <float> thumb-image-height: 1080.0;
+    in-out property <float> thumb-zoom: 1.0;
+    in property <string> thumb-format: "jpg";
+    in property <string> thumb-file-name: "";
+
+    // 4. 書き出しステップ
+    in-out property <string> export-file-name: "";
+    in property <string> export-output-dir: "";
+    in property <string> export-resolution: "source";
+    in property <string> export-source-res-detail: "";
+    in property <[string]> export-fps-options: ["元の動画と同じ", "23.976fps", "24fps", "25fps", "29.97fps", "30fps", "50fps", "59.94fps", "60fps"];
+    in-out property <int> export-fps-index: 7;
+    in property <string> export-summary-duration: "0:00";
+    in property <string> export-summary-bands: "0組";
+    in property <string> export-summary-size: "約0 MB";
+    in property <[IssueItem]> export-issues: [];
+    in property <bool> export-can-export: false;
+    in property <bool> export-rendering: false;
+    in property <bool> export-paused: false;
+    in property <bool> export-pause-disabled: false;
+    in property <float> export-progress: 0.0;
+    in property <string> export-progress-message: "";
+    in property <string> export-progress-detail: "";
+    in property <bool> export-done: false;
+    in property <string> export-done-path: "";
+    in property <bool> export-has-chapters: false;
+    in property <string> export-chapters-text: "";
+    in property <[string]> export-chapter-warnings: [];
+
+    // コールバック（グローバル）
+    callback switch-step(int);
+    callback undo();
+    callback redo();
+    callback new-project();
+    callback open-project();
+    callback save-project();
+    callback save-project-as();
+    callback dismiss-error();
+    callback toast-action(int);
+    callback toast-dismiss(int);
+    callback confirm-cancel();
+    callback confirm-accept();
+    callback close-modal-cancel();
+    callback close-modal-discard();
+    callback close-modal-save-and-quit();
+    callback trim-shortcut(string);
+
+    // コールバック（1. 動画）
+    callback import-event-name-edited(string);
+    callback import-event-name-committed(string);
+    callback import-choose-files();
+    callback import-choose-folder();
+    callback import-relink-missing();
+    callback import-move-group(int, int);
+    callback import-move-group-delta(int, int);
+    callback import-toggle-join(string);
+    callback import-band-name-edited(string, string);
+    callback import-band-name-committed(string, string);
+    callback import-go-trim-clip(string);
+    callback import-remove-clip(string);
+
+    // コールバック（2. カット）
+    callback trim-select-clip(string);
+    callback trim-select-relative(int);
+    callback trim-toggle-play();
+    callback trim-seek-to(float);
+    callback trim-scrub-start();
+    callback trim-scrub-to(float);
+    callback trim-step-frame(int);
+    callback trim-to(string, float);
+    callback trim-set-mark-now(string);
+    callback trim-commit-time(string, string);
+    callback trim-cancel-time-edit(string);
+    callback trim-volume-changed(float, bool);
+    callback trim-toggle-fullscreen();
+
+    // コールバック（3. サムネイル）
+    callback thumb-pick-image();
+    callback thumb-remove-image();
+    callback thumb-format-changed(string);
+    callback thumb-zoom-changed(float);
+    callback thumb-crop-committed(float, float, float, float, float);
+
+    // コールバック（4. 書き出し）
+    callback export-file-name-edited(string);
+    callback export-file-name-committed(string);
+    callback export-choose-output-dir();
+    callback export-resolution-changed(string);
+    callback export-fps-selected(int);
+    callback export-start();
+    callback export-toggle-pause();
+    callback export-cancel();
+    callback export-reveal-output();
+    callback export-copy-chapters();
+
+    public function sync-thumb-crop(nx: float, ny: float, nw: float, nh: float, z: float) {
+        thumb-step.sync-crop(nx, ny, nw, nh, z);
+    }
+
+    key-scope := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.meta) {
+                let low = event.text.to-lowercase();
+                if (low == "z") {
+                    if (event.modifiers.shift) {
+                        root.redo();
+                    } else {
+                        root.undo();
+                    }
+                    return accept;
+                }
+                if (low == "y") {
+                    root.redo();
+                    return accept;
+                }
+                if (low == "s") {
+                    if (event.modifiers.shift) {
+                        root.save-project-as();
+                    } else {
+                        root.save-project();
+                    }
+                    return accept;
+                }
+                if (low == "o") {
+                    root.open-project();
+                    return accept;
+                }
+                if (low == "n") {
+                    root.new-project();
+                    return accept;
+                }
+            }
+
+            if (root.active-step == 1 && !root.trim-time-editing && !root.confirm-modal-open && !root.close-modal-open) {
+                if (event.text == Key.Escape && root.trim-fullscreen) {
+                    root.trim-shortcut("escape");
+                    return accept;
+                }
+                if (event.text == Key.Space) {
+                    root.trim-shortcut("space");
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow) {
+                    root.trim-shortcut(event.modifiers.shift ? "shift-left" : "left");
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    root.trim-shortcut(event.modifiers.shift ? "shift-right" : "right");
+                    return accept;
+                }
+                if (event.text == Key.Home) {
+                    root.trim-shortcut("home");
+                    return accept;
+                }
+                if (event.text == Key.End) {
+                    root.trim-shortcut("end");
+                    return accept;
+                }
+                if (event.text == Key.UpArrow || event.text == Key.PageUp) {
+                    root.trim-shortcut("prev-clip");
+                    return accept;
+                }
+                if (event.text == Key.DownArrow || event.text == Key.PageDown) {
+                    root.trim-shortcut("next-clip");
+                    return accept;
+                }
+                let low = event.text.to-lowercase();
+                if (low == "k") {
+                    root.trim-shortcut("space");
+                    return accept;
+                }
+                if (low == "i") {
+                    root.trim-shortcut("mark-in");
+                    return accept;
+                }
+                if (low == "o") {
+                    root.trim-shortcut("mark-out");
+                    return accept;
+                }
+                if (low == "f") {
+                    root.trim-shortcut("fullscreen");
+                    return accept;
+                }
+            }
+
+            return reject;
+        }
+
+        VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            spacing: 0px;
+
+            // トップバー
+            if !root.trim-fullscreen : Rectangle {
+                height: 54px;
+                background: Theme.surface;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    alignment: space-between;
+
+                    // 左：ロゴ・プロジェクト名・保存状態
+                    HorizontalLayout {
+                        spacing: 10px;
+                        max-width: root.compact ? 250px : 340px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("assets/logo.png");
+                                width: 30px;
+                                height: 30px;
+                            }
+                        }
+
+                        Text {
+                            text: root.project-title;
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+
+                        if root.save-status-label != "" : VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 22px;
+                                width: status-txt.preferred-width + 14px;
+                                border-radius: 11px;
+                                background: root.save-status-kind == 2 ? Theme.danger-soft
+                                    : root.save-status-kind == 1 ? Theme.warn-soft
+                                    : Theme.surface-2;
+
+                                status-txt := Text {
+                                    text: root.save-status-label;
+                                    font-size: 11.5px;
+                                    font-weight: 500;
+                                    color: root.save-status-kind == 2 ? Theme.danger
+                                        : root.save-status-kind == 1 ? Theme.warn
+                                        : Theme.muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    // 中央：4ステップ切り替えタブ
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 38px;
+                            background: Theme.surface-2;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding: 3px;
+                                spacing: 3px;
+
+                                StepTab { num: "1"; label: "動画"; active: root.active-step == 0; badge-count: root.import-issue-count; clicked => { root.switch-step(0); } }
+                                StepTab { num: "2"; label: "カット"; active: root.active-step == 1; enabled: root.clips.length > 0; clicked => { root.switch-step(1); } }
+                                StepTab { num: "3"; label: "サムネイル"; active: root.active-step == 2; enabled: root.clips.length > 0; clicked => { root.switch-step(2); } }
+                                StepTab { num: "4"; label: "書き出し"; active: root.active-step == 3; enabled: root.clips.length > 0; clicked => { root.switch-step(3); } }
+                            }
+                        }
+                    }
+
+                    // 右：操作ボタン
+                    HorizontalLayout {
+                        spacing: 6px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("assets/icons/undo.svg");
+                                icon-size: 16px;
+                                enabled: root.can-undo;
+                                clicked => { root.undo(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("assets/icons/redo.svg");
+                                icon-size: 16px;
+                                enabled: root.can-redo;
+                                clicked => { root.redo(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 1px; height: 20px; background: Theme.border; }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                label: root.compact ? "" : "新規";
+                                variant: "quiet";
+                                size: "small";
+                                has-icon: true;
+                                icon: @image-url("assets/icons/file-plus.svg");
+                                icon-size: 15px;
+                                enabled: !root.app-busy && !root.export-rendering;
+                                clicked => { root.new-project(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                label: root.compact ? "" : "開く";
+                                variant: "quiet";
+                                size: "small";
+                                has-icon: true;
+                                icon: @image-url("assets/icons/folder-open.svg");
+                                icon-size: 15px;
+                                enabled: !root.app-busy && !root.export-rendering;
+                                clicked => { root.open-project(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                label: "保存";
+                                variant: "quiet";
+                                size: "small";
+                                enabled: !root.app-busy;
+                                clicked => { root.save-project(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                label: root.save-as-label;
+                                variant: "quiet";
+                                size: "small";
+                                enabled: !root.app-busy;
+                                clicked => { root.save-project-as(); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: parent.width;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+
+            // ツール不足 / エラーバナー
+            if !root.trim-fullscreen && root.tool-missing : Rectangle {
+                background: Theme.danger-soft;
+
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "動画処理用のファイル（tools フォルダー）が見つかりません。アプリをフォルダーごと展開し直してください。";
+                        font-size: 13px;
+                        color: Theme.danger;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if !root.trim-fullscreen && root.error-banner != "" : Rectangle {
+                background: Theme.danger-soft;
+
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 8px;
+
+                    Text {
+                        text: root.error-banner;
+                        font-size: 13px;
+                        color: Theme.danger;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    AppButton {
+                        label: "閉じる";
+                        variant: "quiet";
+                        size: "small";
+                        clicked => { root.dismiss-error(); }
+                    }
+                }
+            }
+
+            // ステップ本体（各ステップは絶対位置で独立レイアウトにしバインディングループを防止）
+            Rectangle {
+                vertical-stretch: 1;
+
+                if root.active-step == 0 : ImportStep {
+                    x: 20px;
+                    y: 20px;
+                    width: parent.width - 40px;
+                    height: parent.height - 40px;
+                    event-name <=> root.event-name;
+                    clips: root.clips;
+                    band-count: root.band-count;
+                    has-missing: root.import-has-missing;
+                    busy: root.app-busy || root.export-rendering;
+                    compact: root.compact;
+
+                    event-name-edited(v) => { root.import-event-name-edited(v); }
+                    event-name-committed(v) => { root.import-event-name-committed(v); }
+                    choose-files => { root.import-choose-files(); }
+                    choose-folder => { root.import-choose-folder(); }
+                    relink-missing => { root.import-relink-missing(); }
+                    move-group(f, t) => { root.import-move-group(f, t); }
+                    move-group-delta(g, d) => { root.import-move-group-delta(g, d); }
+                    toggle-join(id) => { root.import-toggle-join(id); }
+                    band-name-edited(id, v) => { root.import-band-name-edited(id, v); }
+                    band-name-committed(id, v) => { root.import-band-name-committed(id, v); }
+                    go-trim-clip(id) => { root.import-go-trim-clip(id); }
+                    remove-clip(id) => { root.import-remove-clip(id); }
+                    go-next => { root.switch-step(1); }
+                }
+
+                if root.active-step == 1 : TrimStep {
+                    x: root.trim-fullscreen ? 0px : 20px;
+                    y: root.trim-fullscreen ? 0px : 20px;
+                    width: root.trim-fullscreen ? parent.width : parent.width - 40px;
+                    height: root.trim-fullscreen ? parent.height : parent.height - 40px;
+                    items: root.trim-items;
+                    selected-clip-id: root.trim-selected-clip-id;
+                    selected-band-name: root.trim-selected-band-name;
+                    selected-joined: root.trim-selected-joined;
+                    selected-index: root.trim-selected-index;
+                    has-selected: root.trim-has-selected;
+                    frame-image: root.trim-frame-image;
+                    has-frame: root.trim-has-frame;
+                    stage-loading: root.trim-stage-loading;
+                    stage-error: root.trim-stage-error;
+                    playing: root.trim-playing;
+                    title-overlay-opacity: root.trim-title-overlay-opacity;
+                    duration-seconds: root.trim-duration-seconds;
+                    current-seconds: root.trim-current-seconds;
+                    in-seconds: root.trim-in-seconds;
+                    out-seconds: root.trim-out-seconds;
+                    current-time-text: root.trim-current-time-text;
+                    duration-text: root.trim-duration-text;
+                    kept-text: root.trim-kept-text;
+                    in-text <=> root.trim-in-text;
+                    in-external-text: root.trim-in-external-text;
+                    in-invalid: root.trim-in-invalid;
+                    out-text <=> root.trim-out-text;
+                    out-external-text: root.trim-out-external-text;
+                    out-invalid: root.trim-out-invalid;
+                    timeline-ticks: root.trim-ticks;
+                    drag-bubble-text: root.trim-drag-bubble-text;
+                    volume <=> root.trim-volume;
+                    muted <=> root.trim-muted;
+                    stage-fullscreen <=> root.trim-fullscreen;
+                    compact: root.compact;
+
+                    select-clip(id) => { root.trim-select-clip(id); }
+                    select-relative(d) => { root.trim-select-relative(d); }
+                    toggle-play => { root.trim-toggle-play(); }
+                    seek-to(s) => { root.trim-seek-to(s); }
+                    scrub-start => { root.trim-scrub-start(); }
+                    scrub-to(s) => { root.trim-scrub-to(s); }
+                    step-frame(d) => { root.trim-step-frame(d); }
+                    trim-to(edge, s) => { root.trim-to(edge, s); }
+                    set-mark-now(edge) => { root.trim-set-mark-now(edge); }
+                    commit-time(edge, val) => { root.trim-commit-time(edge, val); }
+                    cancel-time-edit(edge) => { root.trim-cancel-time-edit(edge); }
+                    time-editing-changed(ed) => { root.trim-time-editing = ed; }
+                    volume-changed(v, m) => { root.trim-volume-changed(v, m); }
+                    toggle-fullscreen => { root.trim-toggle-fullscreen(); }
+                    go-next => { root.switch-step(2); }
+                }
+
+                thumb-step := ThumbnailStep {
+                    visible: root.active-step == 2;
+                    x: 20px;
+                    y: 20px;
+                    width: parent.width - 40px;
+                    height: parent.height - 40px;
+                    has-image: root.thumb-has-image;
+                    busy: root.app-busy || root.export-rendering;
+                    source-image: root.thumb-source-image;
+                    image-width: root.thumb-image-width;
+                    image-height: root.thumb-image-height;
+                    zoom <=> root.thumb-zoom;
+                    format: root.thumb-format;
+                    file-name: root.thumb-file-name;
+
+                    pick-image => { root.thumb-pick-image(); }
+                    remove-image => { root.thumb-remove-image(); }
+                    format-changed(f) => { root.thumb-format-changed(f); }
+                    zoom-changed(z) => { root.thumb-zoom-changed(z); }
+                    crop-committed(nx, ny, nw, nh, z) => { root.thumb-crop-committed(nx, ny, nw, nh, z); }
+                    go-next => { root.switch-step(3); }
+                }
+
+                if root.active-step == 3 : ExportStep {
+                    x: 20px;
+                    y: 20px;
+                    width: parent.width - 40px;
+                    height: parent.height - 40px;
+                    file-name <=> root.export-file-name;
+                    output-dir-display: root.export-output-dir;
+                    resolution: root.export-resolution;
+                    source-res-detail: root.export-source-res-detail;
+                    fps-options: root.export-fps-options;
+                    fps-index <=> root.export-fps-index;
+                    summary-duration: root.export-summary-duration;
+                    summary-bands: root.export-summary-bands;
+                    summary-size: root.export-summary-size;
+                    issues: root.export-issues;
+                    can-export: root.export-can-export;
+                    rendering: root.export-rendering;
+                    paused: root.export-paused;
+                    pause-disabled: root.export-pause-disabled;
+                    progress: root.export-progress;
+                    progress-message: root.export-progress-message;
+                    progress-detail: root.export-progress-detail;
+                    done: root.export-done;
+                    done-path: root.export-done-path;
+                    has-chapters: root.export-has-chapters;
+                    chapters-text: root.export-chapters-text;
+                    chapter-warnings: root.export-chapter-warnings;
+                    compact: root.compact;
+
+                    file-name-edited(v) => { root.export-file-name-edited(v); }
+                    file-name-committed(v) => { root.export-file-name-committed(v); }
+                    choose-output-dir => { root.export-choose-output-dir(); }
+                    resolution-changed(r) => { root.export-resolution-changed(r); }
+                    fps-selected(idx) => { root.export-fps-selected(idx); }
+                    start-export => { root.export-start(); }
+                    toggle-pause-export => { root.export-toggle-pause(); }
+                    cancel-export => { root.export-cancel(); }
+                    reveal-output => { root.export-reveal-output(); }
+                    go-import => { root.switch-step(0); }
+                    copy-chapters => { root.export-copy-chapters(); }
+                }
+            }
+        }
+    }
+
+    // D&D 受信中オーバーレイ
+    if root.drag-dropping : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: #00000044;
+
+        Rectangle {
+            x: 24px;
+            y: 24px;
+            width: parent.width - 48px;
+            height: parent.height - 48px;
+            border-radius: 14px;
+            border-width: 2.5px;
+            border-color: Theme.accent;
+            background: Theme.accent-soft;
+            opacity: 0.92;
+
+            Text {
+                text: root.active-step == 2 ? "写真をドロップ" : "動画またはフォルダーをドロップ";
+                font-size: 20px;
+                font-weight: 700;
+                color: Theme.accent;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // 読み込み中オーバーレイ
+    if root.busy-text != "" : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: #00000073;
+
+        TouchArea { }
+
+        Rectangle {
+            width: busy-lbl.preferred-width + 48px;
+            height: 54px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.panel-radius;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            busy-lbl := Text {
+                text: root.busy-text;
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // トースト通知
+    if root.toasts.length > 0 : VerticalLayout {
+        x: (parent.width - 420px) / 2;
+        y: parent.height - 84px - (root.toasts.length - 1) * 46px;
+        width: 420px;
+        spacing: 8px;
+
+        for toast in root.toasts : Rectangle {
+            height: 40px;
+            border-radius: Theme.radius;
+            background: Theme.toast-bg;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 10px;
+                spacing: 10px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: toast.text;
+                    font-size: 13px;
+                    color: Theme.toast-text;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+
+                if toast.action-label != "" : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: act-txt.preferred-width + 12px;
+                        height: 26px;
+                        border-radius: 5px;
+                        background: act-touch.has-hover ? #ffffff22 : transparent;
+
+                        act-txt := Text {
+                            text: toast.action-label;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            color: Theme.toast-link;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        act-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toast-action(toast.id); }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 4px;
+                        background: close-t-touch.has-hover ? #ffffff22 : transparent;
+
+                        Image {
+                            source: @image-url("assets/icons/close.svg");
+                            width: 12px;
+                            height: 12px;
+                            colorize: Theme.toast-text;
+                            x: 6px;
+                            y: 6px;
+                        }
+
+                        close-t-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toast-dismiss(toast.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 確認モーダル
+    if root.confirm-modal-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: #00000080;
+
+        TouchArea { }
+
+        Rectangle {
+            width: 420px;
+            height: modal-col.preferred-height + 40px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 12px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            modal-col := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                Text {
+                    text: root.confirm-title;
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+
+                Text {
+                    text: root.confirm-message;
+                    font-size: 13.5px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+
+                    AppButton {
+                        label: "キャンセル";
+                        variant: "secondary";
+                        clicked => { root.confirm-cancel(); }
+                    }
+
+                    AppButton {
+                        label: root.confirm-ok-label;
+                        variant: root.confirm-danger ? "danger" : "primary";
+                        clicked => { root.confirm-accept(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // 終了確認モーダル
+    if root.close-modal-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: #00000080;
+
+        TouchArea { }
+
+        Rectangle {
+            width: 440px;
+            height: close-col.preferred-height + 40px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 12px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            close-col := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                Text {
+                    text: root.close-modal-rendering
+                        ? "書き出しを中止して終了しますか？"
+                        : "保存してから終了しますか？";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+
+                Text {
+                    text: root.close-modal-rendering
+                        ? "次に書き出すときは最初からやり直しになります。"
+                        : "保存しないと，今の編集内容は失われます。";
+                    font-size: 13.5px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+
+                    AppButton {
+                        label: "キャンセル";
+                        variant: "secondary";
+                        clicked => { root.close-modal-cancel(); }
+                    }
+
+                    AppButton {
+                        label: root.close-modal-rendering ? "中止して終了" : "保存しない";
+                        variant: "danger";
+                        clicked => { root.close-modal-discard(); }
+                    }
+
+                    if !root.close-modal-rendering : AppButton {
+                        label: "保存して終了";
+                        variant: "primary";
+                        clicked => { root.close-modal-save-and-quit(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -121,9 +121,14 @@ def prepare_fonts(destination: Path) -> None:
 
 
 def source_package() -> Path:
+    import re
     artifacts = ROOT / "artifacts"
     artifacts.mkdir(exist_ok=True)
-    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    cargo_toml = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', cargo_toml)
+    if not match:
+        raise RuntimeError("Cargo.toml からワークスペースバージョンを取得できませんでした。")
+    version = match.group(1)
     archive = artifacts / f"ARTOFFICE-video-maker-v{version}-macos-sources.tar.gz"
     with tarfile.open(archive, "w:gz") as output:
         for name, artifact in LOCK["sources"].items():
@@ -230,13 +235,10 @@ def build(architecture: str) -> None:
                 "minimumMacOSVersion": LOCK["minimumMacOSVersion"], "sourceLock": digest,
             }, indent=2) + "\n", encoding="utf-8")
     destination = ROOT / "vendor-tools"
-    binaries = ROOT / "src-tauri" / "binaries"
     (destination / "ffmpeg" / "bin").mkdir(parents=True, exist_ok=True)
-    binaries.mkdir(parents=True, exist_ok=True)
     for name in ("ffmpeg", "ffprobe"):
         verify_binary(runtime / name, architecture)
         shutil.copy2(runtime / name, destination / "ffmpeg" / "bin" / name)
-        shutil.copy2(runtime / name, binaries / f"{name}-{target}")
     shutil.copytree(runtime / "licenses", destination / "licenses", dirs_exist_ok=True)
     prepare_fonts(destination)
     shutil.copy2(ROOT / "tools.macos.lock.json", destination / "tools.macos.lock.json")

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Version tag for the draft release
+        description: Version tag for the release
         type: string
-        default: v0.5.0
+        default: v0.6.0
         required: true
 
 permissions:
@@ -22,7 +22,8 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v4
+
       - name: Check release version and signing configuration
         id: version
         env:
@@ -34,27 +35,34 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          python - <<'PY'
-          import json, os
-          version = json.load(open("package.json"))["version"]
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          cargo_toml = Path("Cargo.toml").read_text(encoding="utf-8")
+          match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', cargo_toml)
+          if not match:
+              raise SystemExit("Cargo.toml version not found")
+          version = match.group(1)
           tag = os.environ["RELEASE_TAG"]
           if tag != f"v{version}":
-              raise SystemExit("The release tag must match package.json")
+              raise SystemExit(f"The release tag ({tag}) must match Cargo.toml ({version})")
           names = ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY",
                    "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
           missing = [name for name in names if not os.environ.get(name)]
           if missing:
               raise SystemExit("Configure GitHub Secrets first: " + ", ".join(missing))
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"tag={tag}\n")
               output.write(f"version={version}\n")
           PY
+
   macos:
     needs: prepare
     uses: ./.github/workflows/macos.yml
     with:
       sign: true
     secrets: inherit
+
   windows:
     needs: prepare
     runs-on: windows-latest
@@ -62,87 +70,114 @@ jobs:
     env:
       AOV_REQUIRE_TOOLS: "1"
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          workspaces: src-tauri
-      - uses: actions/cache@v6.1.0
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('**/Cargo.toml', 'Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-cargo-
+
+      - uses: actions/cache@v4
         with:
           path: .tool-cache
           key: runtime-tools-${{ runner.os }}-${{ hashFiles('tools.lock.json') }}
+
       - name: Prepare build
+        shell: pwsh
         run: |
-          npm ci
+          choco install innosetup -y
           python -m pip install fonttools==4.63.0
+
       - name: Fetch pinned runtime tools
-        shell: powershell
-        run: scripts/fetch-tools.ps1
+        shell: pwsh
+        run: ./scripts/fetch-tools.ps1
+
       - name: Test
+        shell: pwsh
         run: |
-          npm run build
-          npm test -- --run
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
-          cargo test --locked --manifest-path src-tauri/Cargo.toml ffmpeg_output_resolution_contract_test -- --ignored --nocapture
-      - name: Build and package
-        shell: powershell
-        run: scripts/package-portable.ps1 -SkipFetch
-      - uses: actions/upload-artifact@v7.0.1
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          cargo test -p aov-core ffmpeg_output_resolution_contract_test -- --ignored --nocapture
+
+      - name: Build and package Windows installer
+        shell: pwsh
+        run: ./scripts/package-windows-installer.ps1 -SkipFetch
+
+      - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
           path: |
-            artifacts/*.zip
+            artifacts/*.exe
             artifacts/*.sha256
           if-no-files-found: error
           retention-days: 7
-  draft-release:
+
+  publish-release:
     needs: [prepare, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+
       - name: Check complete distribution set
         run: |
-          python - <<'PY'
-          import hashlib, json
+          python3 - <<'PY'
+          import hashlib, json, re
           from pathlib import Path
-          version = json.load(open("package.json"))["version"]
+          cargo_toml = Path("Cargo.toml").read_text(encoding="utf-8")
+          match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', cargo_toml)
+          if not match:
+              raise SystemExit("Cargo.toml version not found")
+          version = match.group(1)
           root = Path("artifacts")
-          for suffix in ("windows-x64.zip", "macos-arm64.dmg", "macos-x64.dmg", "macos-sources.tar.gz"):
+          for suffix in ("windows-x64-setup.exe", "macos-arm64.dmg", "macos-x64.dmg", "macos-sources.tar.gz"):
               path = root / f"ARTOFFICE-video-maker-v{version}-{suffix}"
-              expected = Path(str(path) + ".sha256").read_text().split()[0]
+              if not path.is_file():
+                  raise SystemExit(f"Missing artifact: {path.name}")
+              expected = Path(str(path) + ".sha256").read_text(encoding="ascii").split()[0]
               with path.open("rb") as stream:
                   actual = hashlib.file_digest(stream, "sha256").hexdigest()
               if expected != actual:
                   raise SystemExit(f"Checksum mismatch: {path.name}")
           for label in ("arm64", "x64"):
-              report = json.loads((root / f"macos-{label}-verification.json").read_text())
+              report = json.loads((root / f"macos-{label}-verification.json").read_text(encoding="utf-8"))
               if (report["status"] != "passed" or not report["signedAndNotarized"]
                       or not report.get("dmgContentsVerified")):
                   raise SystemExit(f"Mac verification failed: {label}")
           PY
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ARTOFFICE広報動画作成ソフト v${{ needs.prepare.outputs.version }}
           body_path: docs/RELEASE_NOTES_${{ needs.prepare.outputs.version }}.md
-          draft: true
+          draft: false
           prerelease: false
           files: |
-            artifacts/*.zip
+            artifacts/*.exe
             artifacts/*.dmg
             artifacts/*.tar.gz
             artifacts/*.sha256

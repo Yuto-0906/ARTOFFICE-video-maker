@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/aov-core", "crates/aov-player", "crates/aov-app"]
+
+[workspace.package]
+version = "0.6.0"
+edition = "2021"
+authors = ["Yuto-0906"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

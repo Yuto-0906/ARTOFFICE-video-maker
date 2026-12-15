@@ -1,0 +1,326 @@
+import { Theme } from "../theme.slint";
+import { AppButton, ImageCropper } from "../components.slint";
+
+export component ThumbnailStep inherits Rectangle {
+    in property <bool> has-image: false;
+    in property <bool> busy: false;
+    in property <image> source-image;
+    in property <float> image-width: 1920.0;
+    in property <float> image-height: 1080.0;
+    in-out property <float> zoom: 1.0;
+    in property <string> format: "jpg"; // jpg | png
+    in property <string> file-name: "";
+
+    callback pick-image();
+    callback remove-image();
+    callback format-changed(string);
+    callback zoom-changed(float);
+    callback crop-committed(float, float, float, float, float);
+    callback go-next();
+
+    public function sync-crop(nx: float, ny: float, nw: float, nh: float, z: float) {
+        cropper.set-from-normalized(nx, ny, nw, nh, z);
+    }
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 14px;
+
+        // page-head
+        HorizontalLayout {
+            alignment: space-between;
+
+            Text {
+                text: "サムネイル";
+                font-size: 22px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+
+            if root.has-image : AppButton {
+                label: "写真を変える";
+                variant: "secondary";
+                enabled: !root.busy;
+                clicked => { root.pick-image(); }
+            }
+        }
+
+        // 未選択時のドロップゾーン
+        if !root.has-image : Rectangle {
+            vertical-stretch: 1;
+            min-height: 360px;
+            border-radius: Theme.panel-radius;
+            border-width: 1.5px;
+            border-color: Theme.border-strong;
+            background: Theme.surface;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../assets/icons/image.svg");
+                        width: 36px;
+                        height: 36px;
+                        colorize: Theme.muted;
+                    }
+                }
+
+                Text {
+                    text: "集合写真をここにドロップ";
+                    font-size: 17px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "JPEG，PNG，HEIC，WebPなど";
+                    font-size: 13px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    AppButton {
+                        label: "写真を選ぶ";
+                        variant: "primary";
+                        enabled: !root.busy;
+                        clicked => { root.pick-image(); }
+                    }
+                }
+            }
+        }
+
+        // 画像設定時の2カラムレイアウト（sync-cropから参照できるよう常にツリーに保持）
+        Rectangle {
+            visible: root.has-image;
+            vertical-stretch: root.has-image ? 1 : 0;
+            min-height: root.has-image ? 340px : 0px;
+            max-height: root.has-image ? 10000px : 0px;
+            clip: true;
+
+            HorizontalLayout {
+                spacing: 16px;
+
+                // 左：クロッパー
+                cropper := ImageCropper {
+                    horizontal-stretch: 1;
+                    min-height: 280px;
+                    source-image: root.source-image;
+                    image-width: root.image-width;
+                    image-height: root.image-height;
+                    zoom <=> root.zoom;
+
+                    zoom-changed(z) => { root.zoom-changed(z); }
+                    crop-committed(nx, ny, nw, nh, z) => { root.crop-committed(nx, ny, nw, nh, z); }
+                }
+
+                // 右：設定サイドパネル
+                Rectangle {
+                    width: 270px;
+                    background: Theme.surface;
+                    border-radius: Theme.panel-radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 16px;
+                        alignment: start;
+
+                        // 写真情報
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            Text {
+                                text: "写真";
+                                font-size: 12.5px;
+                                color: Theme.muted;
+                            }
+
+                            Text {
+                                text: root.file-name;
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: round(root.image-width) + "×" + round(root.image-height);
+                                font-size: 12px;
+                                color: Theme.muted;
+                            }
+                        }
+
+                        // 拡大スライダー
+                        VerticalLayout {
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "拡大";
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: round(root.zoom * 100) + "%";
+                                    font-size: 12.5px;
+                                    color: Theme.muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 28px;
+
+                                Rectangle {
+                                    x: 0px;
+                                    y: 12px;
+                                    width: parent.width;
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Theme.surface-3;
+
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width * clamp((root.zoom - 1.0) / 3.0, 0.0, 1.0);
+                                        height: parent.height;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+                                }
+
+                                Rectangle {
+                                    property <float> ratio: clamp((root.zoom - 1.0) / 3.0, 0.0, 1.0);
+                                    x: clamp(self.ratio * (parent.width - 14px), 0px, parent.width - 14px);
+                                    y: 7px;
+                                    width: 14px;
+                                    height: 14px;
+                                    border-radius: 7px;
+                                    background: Theme.accent;
+                                }
+
+                                TouchArea {
+                                    property <bool> dragging-z: false;
+                                    mouse-cursor: pointer;
+
+                                    pointer-event(ev) => {
+                                        if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                                            self.dragging-z = true;
+                                            let z = 1.0 + clamp(self.mouse-x / parent.width, 0.0, 1.0) * 3.0;
+                                            root.zoom = z;
+                                            root.zoom-changed(z);
+                                        } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                                            if (self.dragging-z) {
+                                                self.dragging-z = false;
+                                                cropper.emit-commit();
+                                            }
+                                        }
+                                    }
+
+                                    moved => {
+                                        if (self.dragging-z) {
+                                            let z = 1.0 + clamp(self.mouse-x / parent.width, 0.0, 1.0) * 3.0;
+                                            root.zoom = z;
+                                            root.zoom-changed(z);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 形式
+                        VerticalLayout {
+                            spacing: 6px;
+
+                            Text {
+                                text: "形式";
+                                font-size: 13px;
+                                color: Theme.text;
+                            }
+
+                            Rectangle {
+                                height: 34px;
+                                background: Theme.surface-2;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                HorizontalLayout {
+                                    padding: 3px;
+                                    spacing: 3px;
+
+                                    for fmt in [
+                                        { key: "jpg", label: "JPEG" },
+                                        { key: "png", label: "PNG" },
+                                    ] : Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 6px;
+                                        background: root.format == fmt.key ? Theme.surface : transparent;
+                                        border-width: root.format == fmt.key ? 1px : 0px;
+                                        border-color: Theme.border-strong;
+
+                                        Text {
+                                            text: fmt.label;
+                                            font-size: 13px;
+                                            font-weight: root.format == fmt.key ? 600 : 500;
+                                            color: root.format == fmt.key ? Theme.text : Theme.muted;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            mouse-cursor: root.busy ? default : pointer;
+                                            clicked => {
+                                                if (!root.busy) {
+                                                    root.format-changed(fmt.key);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "写真はドラッグで動かし，ホイールで拡大できます。";
+                            font-size: 12.5px;
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                        }
+
+                        AppButton {
+                            label: "サムネイルを使わない";
+                            variant: "danger-text";
+                            clicked => { root.remove-image(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // page-foot
+        HorizontalLayout {
+            alignment: end;
+
+            AppButton {
+                label: "書き出しへ";
+                variant: "primary";
+                has-icon: true;
+                icon: @image-url("../assets/icons/chevron-right.svg");
+                icon-after: true;
+                icon-size: 16px;
+                clicked => { root.go-next(); }
+            }
+        }
+    }
+}

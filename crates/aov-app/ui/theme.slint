@@ -1,0 +1,76 @@
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> bg: dark ? #141416 : #f4f4f5;
+    out property <color> surface: dark ? #1c1c1f : #ffffff;
+    out property <color> surface-2: dark ? #232327 : #f6f6f7;
+    out property <color> surface-3: dark ? #2c2c31 : #ececee;
+    out property <color> border: dark ? #313137 : #e1e1e5;
+    out property <color> border-strong: dark ? #46464e : #c9c9cf;
+    out property <color> text: dark ? #ececef : #18181b;
+    out property <color> muted: dark ? #9b9ba4 : #6b6b74;
+    out property <color> accent: dark ? #ff6ec7 : #c2187a;
+    out property <color> accent-hover: dark ? #ff8ad2 : #a8146a;
+    out property <color> on-accent: dark ? #2a0019 : #ffffff;
+    out property <color> accent-soft: dark ? #3a1c2e : #fbe6f2;
+    out property <color> danger: dark ? #ff6b6b : #c62f2f;
+    out property <color> danger-soft: dark ? #3a1e1f : #fdecec;
+    out property <color> ok: dark ? #4cc27f : #1f8a4c;
+    out property <color> warn: dark ? #e7a33c : #9a5800;
+    out property <color> warn-soft: dark ? #3a2c17 : #fff3e0;
+    out property <color> toast-bg: #26262b;
+    out property <color> toast-text: #f4f4f5;
+    out property <color> toast-link: #ff8ad2;
+
+    out property <length> radius: 8px;
+    out property <length> panel-radius: 10px;
+}
+
+export struct ClipRowData {
+    id: string,
+    index-label: string,
+    group-index: int,
+    part-index: int,
+    joined: bool,
+    can-join: bool,
+    band-name: string,
+    source-file-name: string,
+    source-path: string,
+    duration-text: string,
+    dimensions-text: string,
+    fps-text: string,
+    trimmed: bool,
+    kept-text: string,
+    problem: string,
+    duplicate-order: bool,
+    can-move-up: bool,
+    can-move-down: bool,
+}
+
+export struct TrimListItem {
+    id: string,
+    no-label: string,
+    band-name: string,
+    duration-text: string,
+    trimmed: bool,
+    selected: bool,
+}
+
+export struct TimelineTick {
+    ratio: float,
+    label: string,
+    is-first: bool,
+}
+
+export struct IssueItem {
+    text: string,
+    is-import-step: bool,
+}
+
+export struct ToastItem {
+    id: int,
+    text: string,
+    action-label: string,
+}
