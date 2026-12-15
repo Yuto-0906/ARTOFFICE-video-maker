@@ -500,10 +500,8 @@ impl VideoPlayer {
                                         let aligned = n & !3;
                                         if aligned > 0 {
                                             let mut floats = Vec::with_capacity(aligned / 4);
-                                            for chunk in buf[..aligned].chunks_exact(4) {
-                                                floats.push(f32::from_le_bytes([
-                                                    chunk[0], chunk[1], chunk[2], chunk[3],
-                                                ]));
+                                            for &chunk in buf[..aligned].as_chunks::<4>().0 {
+                                                floats.push(f32::from_le_bytes(chunk));
                                             }
                                             audio_sink.push_stereo_f32(&floats);
                                         }
