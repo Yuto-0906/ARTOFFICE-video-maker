@@ -149,6 +149,8 @@ export component TrimStep inherits Rectangle {
                 spacing: 12px;
 
                 HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
                     spacing: 6px;
 
                     Text {
@@ -156,6 +158,7 @@ export component TrimStep inherits Rectangle {
                         font-size: 20px;
                         font-weight: 600;
                         color: Theme.text;
+                        overflow: elide;
                         vertical-alignment: center;
                     }
 
@@ -168,15 +171,19 @@ export component TrimStep inherits Rectangle {
                 }
 
                 HorizontalLayout {
+                    alignment: end;
                     spacing: 6px;
 
-                    AppButton {
-                        variant: "icon";
-                        has-icon: true;
-                        icon: @image-url("../assets/icons/chevron-left.svg");
-                        icon-size: 16px;
-                        enabled: root.selected-index > 0;
-                        clicked => { root.select-relative(-1); }
+                    VerticalLayout {
+                        alignment: center;
+                        AppButton {
+                            variant: "icon";
+                            has-icon: true;
+                            icon: @image-url("../assets/icons/chevron-left.svg");
+                            icon-size: 16px;
+                            enabled: root.selected-index > 0;
+                            clicked => { root.select-relative(-1); }
+                        }
                     }
 
                     Text {
@@ -186,13 +193,16 @@ export component TrimStep inherits Rectangle {
                         vertical-alignment: center;
                     }
 
-                    AppButton {
-                        variant: "icon";
-                        has-icon: true;
-                        icon: @image-url("../assets/icons/chevron-right.svg");
-                        icon-size: 16px;
-                        enabled: root.has-next-clip;
-                        clicked => { root.select-relative(1); }
+                    VerticalLayout {
+                        alignment: center;
+                        AppButton {
+                            variant: "icon";
+                            has-icon: true;
+                            icon: @image-url("../assets/icons/chevron-right.svg");
+                            icon-size: 16px;
+                            enabled: root.has-next-clip;
+                            clicked => { root.select-relative(1); }
+                        }
                     }
                 }
             }
@@ -282,8 +292,8 @@ export component TrimStep inherits Rectangle {
                         width: 26px;
                         height: 26px;
                         colorize: #ffffff;
-                        x: 19px;
-                        y: 17px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
                     }
                 }
             }
@@ -302,50 +312,65 @@ export component TrimStep inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
 
-                        AppButton {
-                            variant: "icon";
-                            has-icon: true;
-                            icon: @image-url("../assets/icons/to-start.svg");
-                            icon-size: 16px;
-                            enabled: root.has-selected;
-                            clicked => { root.seek-to(root.in-seconds); }
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("../assets/icons/to-start.svg");
+                                icon-size: 16px;
+                                enabled: root.has-selected;
+                                clicked => { root.seek-to(root.in-seconds); }
+                            }
                         }
 
-                        AppButton {
-                            variant: "icon";
-                            has-icon: true;
-                            icon: @image-url("../assets/icons/frame-back.svg");
-                            icon-size: 16px;
-                            enabled: root.has-selected;
-                            clicked => { root.step-frame(-1); }
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("../assets/icons/frame-back.svg");
+                                icon-size: 16px;
+                                enabled: root.has-selected;
+                                clicked => { root.step-frame(-1); }
+                            }
                         }
 
-                        AppButton {
-                            variant: "primary";
-                            size: "small";
-                            has-icon: true;
-                            icon: root.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
-                            icon-size: 18px;
-                            enabled: root.has-selected;
-                            clicked => { root.toggle-play(); }
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "primary";
+                                size: "normal";
+                                has-icon: true;
+                                icon: root.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
+                                icon-size: 18px;
+                                enabled: root.has-selected;
+                                clicked => { root.toggle-play(); }
+                            }
                         }
 
-                        AppButton {
-                            variant: "icon";
-                            has-icon: true;
-                            icon: @image-url("../assets/icons/frame-forward.svg");
-                            icon-size: 16px;
-                            enabled: root.has-selected;
-                            clicked => { root.step-frame(1); }
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("../assets/icons/frame-forward.svg");
+                                icon-size: 16px;
+                                enabled: root.has-selected;
+                                clicked => { root.step-frame(1); }
+                            }
                         }
 
-                        AppButton {
-                            variant: "icon";
-                            has-icon: true;
-                            icon: @image-url("../assets/icons/to-end.svg");
-                            icon-size: 16px;
-                            enabled: root.has-selected;
-                            clicked => { root.seek-to(max(root.in-seconds, root.out-seconds - 3.0)); }
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("../assets/icons/to-end.svg");
+                                icon-size: 16px;
+                                enabled: root.has-selected;
+                                clicked => { root.seek-to(max(root.in-seconds, root.out-seconds - 3.0)); }
+                            }
                         }
 
                         Text {
@@ -357,84 +382,93 @@ export component TrimStep inherits Rectangle {
                             vertical-alignment: center;
                         }
 
-                        AppButton {
-                            variant: "icon";
-                            has-icon: true;
-                            icon: root.muted || root.volume <= 0.01 ? @image-url("../assets/icons/mute.svg") : @image-url("../assets/icons/volume.svg");
-                            icon-size: 16px;
-                            clicked => {
-                                root.muted = !root.muted;
-                                root.volume-changed(root.volume, root.muted);
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: root.muted || root.volume <= 0.01 ? @image-url("../assets/icons/mute.svg") : @image-url("../assets/icons/volume.svg");
+                                icon-size: 16px;
+                                clicked => {
+                                    root.muted = !root.muted;
+                                    root.volume-changed(root.volume, root.muted);
+                                }
                             }
                         }
 
                         // 音量スライダー
-                        Rectangle {
-                            width: 82px;
-                            height: 32px;
-
+                        VerticalLayout {
+                            alignment: center;
                             Rectangle {
-                                x: 0px;
-                                y: 14px;
-                                width: parent.width;
-                                height: 4px;
-                                border-radius: 2px;
-                                background: Theme.surface-3;
+                                width: 82px;
+                                height: 32px;
 
                                 Rectangle {
                                     x: 0px;
-                                    y: 0px;
-                                    width: parent.width * (root.muted ? 0.0 : clamp(root.volume, 0.0, 1.0));
-                                    height: parent.height;
+                                    y: 14px;
+                                    width: parent.width;
+                                    height: 4px;
                                     border-radius: 2px;
-                                    background: Theme.accent;
-                                }
-                            }
+                                    background: Theme.surface-3;
 
-                            Rectangle {
-                                property <float> vis-vol: root.muted ? 0.0 : clamp(root.volume, 0.0, 1.0);
-                                x: clamp(self.vis-vol * (parent.width - 12px), 0px, parent.width - 12px);
-                                y: 10px;
-                                width: 12px;
-                                height: 12px;
-                                border-radius: 6px;
-                                background: Theme.accent;
-                            }
-
-                            TouchArea {
-                                property <bool> dragging-vol: false;
-                                mouse-cursor: pointer;
-
-                                pointer-event(ev) => {
-                                    if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
-                                        self.dragging-vol = true;
-                                        let v = clamp(self.mouse-x / parent.width, 0.0, 1.0);
-                                        root.volume = v;
-                                        root.muted = false;
-                                        root.volume-changed(v, false);
-                                    } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
-                                        self.dragging-vol = false;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width * (root.muted ? 0.0 : clamp(root.volume, 0.0, 1.0));
+                                        height: parent.height;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
                                     }
                                 }
 
-                                moved => {
-                                    if (self.dragging-vol) {
-                                        let v = clamp(self.mouse-x / parent.width, 0.0, 1.0);
-                                        root.volume = v;
-                                        root.muted = false;
-                                        root.volume-changed(v, false);
+                                Rectangle {
+                                    property <float> vis-vol: root.muted ? 0.0 : clamp(root.volume, 0.0, 1.0);
+                                    x: clamp(self.vis-vol * (parent.width - 12px), 0px, parent.width - 12px);
+                                    y: 10px;
+                                    width: 12px;
+                                    height: 12px;
+                                    border-radius: 6px;
+                                    background: Theme.accent;
+                                }
+
+                                TouchArea {
+                                    property <bool> dragging-vol: false;
+                                    mouse-cursor: pointer;
+
+                                    pointer-event(ev) => {
+                                        if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                                            self.dragging-vol = true;
+                                            let v = clamp(self.mouse-x / parent.width, 0.0, 1.0);
+                                            root.volume = v;
+                                            root.muted = false;
+                                            root.volume-changed(v, false);
+                                        } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                                            self.dragging-vol = false;
+                                        }
+                                    }
+
+                                    moved => {
+                                        if (self.dragging-vol) {
+                                            let v = clamp(self.mouse-x / parent.width, 0.0, 1.0);
+                                            root.volume = v;
+                                            root.muted = false;
+                                            root.volume-changed(v, false);
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        AppButton {
-                            variant: "icon";
-                            has-icon: true;
-                            icon: @image-url("../assets/icons/expand.svg");
-                            icon-size: 16px;
-                            enabled: root.has-selected;
-                            clicked => { root.toggle-fullscreen(); }
+                        VerticalLayout {
+                            alignment: center;
+                            AppButton {
+                                variant: "icon";
+                                has-icon: true;
+                                icon: @image-url("../assets/icons/expand.svg");
+                                icon-size: 16px;
+                                enabled: root.has-selected;
+                                clicked => { root.toggle-fullscreen(); }
+                            }
                         }
                     }
 
@@ -470,6 +504,8 @@ export component TrimStep inherits Rectangle {
 
                     // 左：開始
                     HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
                         spacing: 8px;
 
                         Text {
@@ -507,6 +543,8 @@ export component TrimStep inherits Rectangle {
 
                     // 中央：残す長さ
                     HorizontalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
                         spacing: 8px;
 
                         Text {
@@ -527,6 +565,8 @@ export component TrimStep inherits Rectangle {
 
                     // 右：終了
                     HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: end;
                         spacing: 8px;
 
                         VerticalLayout {
@@ -570,6 +610,7 @@ export component TrimStep inherits Rectangle {
                 spacing: 12px;
 
                 Text {
+                    horizontal-stretch: 1;
                     text: "Space 再生・停止　←→ 1フレーム　Shift+←→ 1秒　I 開始　O 終了　↑↓ 前後の動画";
                     font-size: 12px;
                     color: Theme.muted;
@@ -578,6 +619,7 @@ export component TrimStep inherits Rectangle {
                 }
 
                 HorizontalLayout {
+                    alignment: end;
                     spacing: 8px;
 
                     if root.has-next-clip : AppButton {

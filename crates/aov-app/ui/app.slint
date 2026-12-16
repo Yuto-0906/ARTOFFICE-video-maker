@@ -384,8 +384,9 @@ export component MainWindow inherits Window {
 
                     // 左：ロゴ・プロジェクト名・保存状態
                     HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
                         spacing: 10px;
-                        max-width: root.compact ? 250px : 340px;
 
                         VerticalLayout {
                             alignment: center;
@@ -397,6 +398,7 @@ export component MainWindow inherits Window {
                         }
 
                         Text {
+                            max-width: root.compact ? 160px : 240px;
                             text: root.project-title;
                             font-size: 14px;
                             font-weight: 600;
@@ -431,6 +433,7 @@ export component MainWindow inherits Window {
 
                     // 中央：4ステップ切り替えタブ
                     VerticalLayout {
+                        horizontal-stretch: 0;
                         alignment: center;
                         Rectangle {
                             height: 38px;
@@ -453,6 +456,8 @@ export component MainWindow inherits Window {
 
                     // 右：操作ボタン
                     HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: end;
                         spacing: 6px;
 
                         VerticalLayout {
@@ -895,7 +900,7 @@ export component MainWindow inherits Window {
 
         Rectangle {
             width: 420px;
-            height: modal-col.preferred-height + 40px;
+            height: modal-col.preferred-height;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: 12px;
@@ -953,7 +958,7 @@ export component MainWindow inherits Window {
 
         Rectangle {
             width: 440px;
-            height: close-col.preferred-height + 40px;
+            height: close-col.preferred-height;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: 12px;

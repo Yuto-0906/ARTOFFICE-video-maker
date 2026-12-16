@@ -843,10 +843,16 @@ fn encoder_args(
         config,
         bitrate_override.unwrap_or_else(|| resolution.bitrate()),
         crate::models::FrameRate::default().resolve(None),
+        true,
     )
 }
 
-fn encoder_args_with_rate(config: &EncoderConfig, bitrate: u64, fps: Rational) -> Vec<OsString> {
+fn encoder_args_with_rate(
+    config: &EncoderConfig,
+    bitrate: u64,
+    fps: Rational,
+    allow_bframes: bool,
+) -> Vec<OsString> {
     let maxrate = bitrate * 7 / 5;
     let bufsize = bitrate * 2;
     let mut args = Vec::<OsString>::new();
@@ -912,7 +918,11 @@ fn encoder_args_with_rate(config: &EncoderConfig, bitrate: u64, fps: Rational) -
         push!("-profile:v");
         push!("high");
         push!("-bf");
-        push!("2");
+        push!(if !allow_bframes && config.codec == "h264_videotoolbox" {
+            "0"
+        } else {
+            "2"
+        });
     } else {
         // h264_mf accepts the numeric FFmpeg profile identifier, but not the
         // human-readable "high" value accepted by the other encoders.
@@ -1304,7 +1314,12 @@ async fn execute_ffmpeg_specs(execution: FfmpegSpecExecution<'_>) -> Result<bool
         .arg("[aout]")
         .arg("-c:v")
         .arg(encoder.codec)
-        .args(encoder_args_with_rate(encoder, request.bitrate(), fps))
+        .args(encoder_args_with_rate(
+            encoder,
+            request.bitrate(),
+            fps,
+            !pcm_audio,
+        ))
         .arg("-r")
         .arg(format!("{}/{}", fps.numerator, fps.denominator))
         .arg("-pix_fmt")
@@ -1446,7 +1461,12 @@ async fn execute_gpu_direct_segment(exec: GpuDirectExecution<'_>) -> Result<bool
         .arg(&clip.source_path)
         .args(["-filter_complex", &filter_complex])
         .args(["-map", "[vout]", "-map", "[aout]", "-c:v", encoder.codec])
-        .args(encoder_args_with_rate(encoder, request.bitrate(), fps))
+        .args(encoder_args_with_rate(
+            encoder,
+            request.bitrate(),
+            fps,
+            false,
+        ))
         .arg("-r")
         .arg(&fps_str)
         .args(["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"])
@@ -1743,6 +1763,7 @@ async fn concat_mov_segments(
     segment_paths: &[PathBuf],
     output: &Path,
     encoder_label: &str,
+    fps: Rational,
 ) -> Result<bool> {
     if !control.wait_if_paused().await {
         return Ok(false);
@@ -1754,6 +1775,12 @@ async fn concat_mov_segments(
         contents.push_str(&format!("file '{escaped}'\n"));
     }
     fs::write(&list_path, contents.as_bytes()).context("結合リストを作成できませんでした。")?;
+
+    let video_bsf = format!(
+        "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0,setts=time_base=1/{}:prescale=1:pts=PTS:dts=DTS:duration={}",
+        fps.numerator, fps.denominator
+    );
+    let video_timescale = fps.numerator.to_string();
 
     let mut command = Command::new(ffmpeg);
     tools::hide_console(&mut command);
@@ -1774,7 +1801,7 @@ async fn concat_mov_segments(
             "-c:v",
             "copy",
             "-bsf:v",
-            "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+            &video_bsf,
             "-color_primaries",
             "bt709",
             "-color_trc",
@@ -1789,6 +1816,8 @@ async fn concat_mov_segments(
             "48000",
             "-ac",
             "2",
+            "-video_track_timescale",
+            &video_timescale,
             "-movflags",
             "+faststart",
         ])
@@ -2014,6 +2043,7 @@ async fn execute_parallel_segments(
         &segment_paths,
         output,
         encoder.label,
+        fps,
     )
     .await?;
     for path in &segment_paths {
@@ -2936,7 +2966,14 @@ mod tests {
         assert_eq!(actual.audio_codec.as_deref(), Some("aac"));
         assert_eq!(actual.sample_rate, Some(48_000));
         assert_eq!(actual.channels, Some(2));
-        assert!((actual.fps.value() - 60000.0 / 1001.0).abs() < 0.01);
+        assert!(
+            (actual.fps.value() - 60000.0 / 1001.0).abs() < 0.01,
+            "actual_fps={}/{} ({}) duration={}",
+            actual.fps.numerator,
+            actual.fps.denominator,
+            actual.fps.value(),
+            actual.duration_seconds
+        );
         assert!(
             (actual.duration_seconds - total_duration(&clips)).abs() < 0.15,
             "actual={} expected={}",

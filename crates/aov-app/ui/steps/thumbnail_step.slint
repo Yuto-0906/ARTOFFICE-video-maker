@@ -131,158 +131,168 @@ export component ThumbnailStep inherits Rectangle {
 
                     VerticalLayout {
                         padding: 16px;
-                        spacing: 16px;
-                        alignment: start;
+                        spacing: 12px;
 
-                        // 写真情報
                         VerticalLayout {
-                            spacing: 4px;
+                            vertical-stretch: 0;
+                            alignment: start;
+                            spacing: 18px;
 
-                            Text {
-                                text: "写真";
-                                font-size: 12.5px;
-                                color: Theme.muted;
-                            }
+                            // 写真情報
+                            VerticalLayout {
+                                alignment: start;
+                                spacing: 4px;
 
-                            Text {
-                                text: root.file-name;
-                                font-size: 14px;
-                                font-weight: 600;
-                                color: Theme.text;
-                                overflow: elide;
-                            }
-
-                            Text {
-                                text: round(root.image-width) + "×" + round(root.image-height);
-                                font-size: 12px;
-                                color: Theme.muted;
-                            }
-                        }
-
-                        // 拡大スライダー
-                        VerticalLayout {
-                            spacing: 6px;
-
-                            HorizontalLayout {
-                                spacing: 8px;
                                 Text {
-                                    text: "拡大";
-                                    font-size: 13px;
-                                    color: Theme.text;
-                                }
-                                Text {
-                                    text: round(root.zoom * 100) + "%";
+                                    text: "写真";
                                     font-size: 12.5px;
                                     color: Theme.muted;
-                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: root.file-name;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: round(root.image-width) + "×" + round(root.image-height);
+                                    font-size: 12px;
+                                    color: Theme.muted;
                                 }
                             }
 
-                            Rectangle {
-                                height: 28px;
+                            // 拡大スライダー
+                            VerticalLayout {
+                                alignment: start;
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "拡大";
+                                        font-size: 13px;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: round(root.zoom * 100) + "%";
+                                        font-size: 12.5px;
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
 
                                 Rectangle {
-                                    x: 0px;
-                                    y: 12px;
-                                    width: parent.width;
-                                    height: 4px;
-                                    border-radius: 2px;
-                                    background: Theme.surface-3;
+                                    height: 28px;
 
                                     Rectangle {
                                         x: 0px;
-                                        y: 0px;
-                                        width: parent.width * clamp((root.zoom - 1.0) / 3.0, 0.0, 1.0);
-                                        height: parent.height;
+                                        y: 12px;
+                                        width: parent.width;
+                                        height: 4px;
                                         border-radius: 2px;
+                                        background: Theme.surface-3;
+
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: parent.width * clamp((root.zoom - 1.0) / 3.0, 0.0, 1.0);
+                                            height: parent.height;
+                                            border-radius: 2px;
+                                            background: Theme.accent;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        property <float> ratio: clamp((root.zoom - 1.0) / 3.0, 0.0, 1.0);
+                                        x: clamp(self.ratio * (parent.width - 14px), 0px, parent.width - 14px);
+                                        y: 7px;
+                                        width: 14px;
+                                        height: 14px;
+                                        border-radius: 7px;
                                         background: Theme.accent;
                                     }
-                                }
 
-                                Rectangle {
-                                    property <float> ratio: clamp((root.zoom - 1.0) / 3.0, 0.0, 1.0);
-                                    x: clamp(self.ratio * (parent.width - 14px), 0px, parent.width - 14px);
-                                    y: 7px;
-                                    width: 14px;
-                                    height: 14px;
-                                    border-radius: 7px;
-                                    background: Theme.accent;
-                                }
+                                    TouchArea {
+                                        property <bool> dragging-z: false;
+                                        mouse-cursor: pointer;
 
-                                TouchArea {
-                                    property <bool> dragging-z: false;
-                                    mouse-cursor: pointer;
+                                        pointer-event(ev) => {
+                                            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                                                self.dragging-z = true;
+                                                let z = 1.0 + clamp(self.mouse-x / parent.width, 0.0, 1.0) * 3.0;
+                                                root.zoom = z;
+                                                root.zoom-changed(z);
+                                            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                                                if (self.dragging-z) {
+                                                    self.dragging-z = false;
+                                                    cropper.emit-commit();
+                                                }
+                                            }
+                                        }
 
-                                    pointer-event(ev) => {
-                                        if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
-                                            self.dragging-z = true;
-                                            let z = 1.0 + clamp(self.mouse-x / parent.width, 0.0, 1.0) * 3.0;
-                                            root.zoom = z;
-                                            root.zoom-changed(z);
-                                        } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                                        moved => {
                                             if (self.dragging-z) {
-                                                self.dragging-z = false;
-                                                cropper.emit-commit();
+                                                let z = 1.0 + clamp(self.mouse-x / parent.width, 0.0, 1.0) * 3.0;
+                                                root.zoom = z;
+                                                root.zoom-changed(z);
                                             }
                                         }
                                     }
-
-                                    moved => {
-                                        if (self.dragging-z) {
-                                            let z = 1.0 + clamp(self.mouse-x / parent.width, 0.0, 1.0) * 3.0;
-                                            root.zoom = z;
-                                            root.zoom-changed(z);
-                                        }
-                                    }
                                 }
                             }
-                        }
 
-                        // 形式
-                        VerticalLayout {
-                            spacing: 6px;
+                            // 形式
+                            VerticalLayout {
+                                alignment: start;
+                                spacing: 6px;
 
-                            Text {
-                                text: "形式";
-                                font-size: 13px;
-                                color: Theme.text;
-                            }
+                                Text {
+                                    text: "形式";
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                }
 
-                            Rectangle {
-                                height: 34px;
-                                background: Theme.surface-2;
-                                border-radius: Theme.radius;
-                                border-width: 1px;
-                                border-color: Theme.border;
+                                Rectangle {
+                                    height: 34px;
+                                    background: Theme.surface-2;
+                                    border-radius: Theme.radius;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
 
-                                HorizontalLayout {
-                                    padding: 3px;
-                                    spacing: 3px;
+                                    HorizontalLayout {
+                                        padding: 3px;
+                                        spacing: 3px;
 
-                                    for fmt in [
-                                        { key: "jpg", label: "JPEG" },
-                                        { key: "png", label: "PNG" },
-                                    ] : Rectangle {
-                                        horizontal-stretch: 1;
-                                        border-radius: 6px;
-                                        background: root.format == fmt.key ? Theme.surface : transparent;
-                                        border-width: root.format == fmt.key ? 1px : 0px;
-                                        border-color: Theme.border-strong;
+                                        for fmt in [
+                                            { key: "jpg", label: "JPEG" },
+                                            { key: "png", label: "PNG" },
+                                        ] : Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 6px;
+                                            background: root.format == fmt.key ? Theme.surface : transparent;
+                                            border-width: root.format == fmt.key ? 1px : 0px;
+                                            border-color: Theme.border-strong;
 
-                                        Text {
-                                            text: fmt.label;
-                                            font-size: 13px;
-                                            font-weight: root.format == fmt.key ? 600 : 500;
-                                            color: root.format == fmt.key ? Theme.text : Theme.muted;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
+                                            Text {
+                                                text: fmt.label;
+                                                font-size: 13px;
+                                                font-weight: root.format == fmt.key ? 600 : 500;
+                                                color: root.format == fmt.key ? Theme.text : Theme.muted;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
 
-                                        TouchArea {
-                                            mouse-cursor: root.busy ? default : pointer;
-                                            clicked => {
-                                                if (!root.busy) {
-                                                    root.format-changed(fmt.key);
+                                            TouchArea {
+                                                mouse-cursor: root.busy ? default : pointer;
+                                                clicked => {
+                                                    if (!root.busy) {
+                                                        root.format-changed(fmt.key);
+                                                    }
                                                 }
                                             }
                                         }
@@ -291,17 +301,18 @@ export component ThumbnailStep inherits Rectangle {
                             }
                         }
 
-                        Text {
-                            text: "写真はドラッグで動かし，ホイールで拡大できます。";
-                            font-size: 12.5px;
-                            color: Theme.muted;
-                            wrap: word-wrap;
+                        Rectangle {
+                            vertical-stretch: 1;
                         }
 
-                        AppButton {
-                            label: "サムネイルを使わない";
-                            variant: "danger-text";
-                            clicked => { root.remove-image(); }
+                        HorizontalLayout {
+                            vertical-stretch: 0;
+                            alignment: start;
+                            AppButton {
+                                label: "サムネイルを使わない";
+                                variant: "danger-text";
+                                clicked => { root.remove-image(); }
+                            }
                         }
                     }
                 }

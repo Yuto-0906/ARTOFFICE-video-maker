@@ -221,11 +221,14 @@ export component ExportStep inherits Rectangle {
                                     }
                                 }
 
-                                AppButton {
-                                    label: "変更…";
-                                    variant: "secondary";
-                                    enabled: !root.rendering;
-                                    clicked => { root.choose-output-dir(); }
+                                VerticalLayout {
+                                    alignment: center;
+                                    AppButton {
+                                        label: "変更…";
+                                        variant: "secondary";
+                                        enabled: !root.rendering;
+                                        clicked => { root.choose-output-dir(); }
+                                    }
                                 }
                             }
                         }
@@ -356,6 +359,7 @@ export component ExportStep inherits Rectangle {
                         spacing: 8px;
 
                         HorizontalLayout {
+                            alignment: start;
                             spacing: 6px;
                             VerticalLayout {
                                 alignment: center;
@@ -534,7 +538,7 @@ export component ExportStep inherits Rectangle {
 
                 // 書き出しボタン
                 HorizontalLayout {
-                    alignment: start;
+                    alignment: end;
 
                     AppButton {
                         label: root.rendering ? "書き出し中…" : "書き出す";
