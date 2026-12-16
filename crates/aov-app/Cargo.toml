@@ -16,7 +16,7 @@ aov-player = { path = "../aov-player" }
 arboard = "3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rfd = "0.18"
-slint = { version = "1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-femtovg", "renderer-software", "unstable-winit-030", "unstable-fontique-012"] }
+slint = { version = "1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-femtovg-wgpu", "renderer-software", "software-renderer-path", "unstable-winit-030", "unstable-fontique-012"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
 

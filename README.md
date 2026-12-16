@@ -4,19 +4,19 @@
 
 ## ダウンロード
 
-[v0.6.0のダウンロードページ](https://github.com/Yuto-0906/ARTOFFICE-video-maker/releases/tag/v0.6.0)を開き，「Assets」から自分のパソコンに合うファイルを選ぶ。
+[v0.6.1のダウンロードページ](https://github.com/Yuto-0906/ARTOFFICE-video-maker/releases/tag/v0.6.1)を開き，「Assets」から自分のパソコンに合うファイルを選ぶ。
 
 | パソコン | ダウンロードするファイル |
 |---|---|
-| Windows 10・11の64ビット版 | `ARTOFFICE-video-maker-v0.6.0-windows-x64-setup.exe` |
-| macOS 15以降，Apple Silicon（Mシリーズ） | `ARTOFFICE-video-maker-v0.6.0-macos-arm64.dmg` |
-| macOS 15以降，Intel | `ARTOFFICE-video-maker-v0.6.0-macos-x64.dmg` |
+| Windows 10・11の64ビット版 | `ARTOFFICE-video-maker-v0.6.1-windows-x64-setup.exe` |
+| macOS 15以降，Apple Silicon（Mシリーズ） | `ARTOFFICE-video-maker-v0.6.1-macos-arm64.dmg` |
+| macOS 15以降，Intel | `ARTOFFICE-video-maker-v0.6.1-macos-x64.dmg` |
 
 Mac版は試験版。署名・公証済みだが，実機での画面操作および動画プレビューの詳細は[実機確認表](docs/MAC_TEST_CHECKLIST.md)を参照する。フォントと動画処理用ツールは同梱されており，追加インストールは不要。
 
 ### Windowsで初めて起動する
 
-1. ダウンロードしたインストーラー（`ARTOFFICE-video-maker-v0.6.0-windows-x64-setup.exe`）を実行する。
+1. ダウンロードしたインストーラー（`ARTOFFICE-video-maker-v0.6.1-windows-x64-setup.exe`）を実行する。
 2. 画面の案内に従ってインストールを完了する（管理者権限やWebView2の追加導入は不要，`.aovproj`ファイルも自動で関連付けられる）。
 3. スタートメニューまたはデスクトップのショートカットから起動する。
 4. 「WindowsによってPCが保護されました」と表示されたら，このリポジトリのReleaseから取得したことを確認し，「詳細情報」→「実行」を選ぶ。
@@ -138,7 +138,7 @@ Mac版は試験版。署名・公証済みだが，実機での画面操作お�
 
 上部の「保存」で編集内容を`.aovproj`ファイルへ保存する。一度保存すると，その後の変更は自動で上書き保存される。「保存済み」の表示で確認できる。最初の保存前に閉じる場合は，保存するか確認される。
 
-「開く」でプロジェクトを選ぶと，続きから編集できる。v0.1.0～v0.5.0で保存したプロジェクトも開ける。「元に戻す」「やり直す」は上部の矢印ボタンでも使える。
+「開く」でプロジェクトを選ぶと，続きから編集できる。v0.1.0～v0.6.0で保存したプロジェクトも開ける。「元に戻す」「やり直す」は上部の矢印ボタンでも使える。
 
 プロジェクトファイルに元動画や写真は含まれない。編集が終わるまで移動・削除・名前変更をしない。動画を移動した場合は，「動画」の画面の「見つからない動画を探す…」で新しいフォルダーを選ぶ。
 
@@ -147,6 +147,7 @@ Mac版は試験版。署名・公証済みだが，実機での画面操作お�
 | 症状 | 確認すること |
 |---|---|
 | SmartScreenの警告が出る | このリポジトリのReleaseから取得したことを確認し，「詳細情報」→「実行」を選ぶ。 |
+| 画面が真っ白になる／描画が崩れる | `--software` オプション付きで起動するか，環境変数 `SLINT_BACKEND=winit-software`（または `AOV_SOFTWARE_RENDER=1`）を設定してソフトウェア描画で起動する。 |
 | 書き出し中に作業を一時停止したい | 書き出し進捗欄の「一時停止」を押すと処理を中断保持でき，「再開」で途中から続行できる（中止するときは「中止」を押す）。 |
 | 動画の順番が違う | 行の左端をドラッグして直す。黄色の番号は，他にも同じ番号の動画があることを示す。 |
 | 分割動画の間にクロスフェードが入る | 後ろの動画を直前の動画のすぐ下へ並べ，「前の動画の続き」にチェックを入れる。 |
@@ -172,4 +173,4 @@ Macではアプリを終了し，新しいDMGのアプリをApplicationsへコ�
 - YouTubeへの直接アップロード
 - アプリの自動更新
 
-詳しい仕様は[使い方ガイド](docs/USER_GUIDE_JA.md)，今回の変更点は[リリースノート](docs/RELEASE_NOTES_0.6.0.md)を参照する。第三者ソフトウェアに関する表示は[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)にまとめている。
+詳しい仕様は[使い方ガイド](docs/USER_GUIDE_JA.md)，今回の変更点は[リリースノート](docs/RELEASE_NOTES_0.6.1.md)を参照する。第三者ソフトウェアに関する表示は[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)にまとめている。
